@@ -121,12 +121,22 @@ public final class SkullBase implements ItemBase {
                     case "player" -> PLAYER_NAME_PATTERN.matcher(resolvedValue).matches()
                             ? resolvePlayerProfile(resolvedValue, null)
                             : null;
-                    case "base64" -> isValidBase64(resolvedValue)
-                            ? base64Cache.getOrCompute(resolvedValue, () -> profileDataFromBase64(resolvedValue)).createProfile()
-                            : null;
-                    case "texture-id" -> TEXTURE_ID_PATTERN.matcher(resolvedValue).matches()
-                            ? textureIdCache.getOrCompute(resolvedValue, () -> profileDataFromTextureId(resolvedValue)).createProfile()
-                            : null;
+                    case "base64" -> {
+                        final @Nullable ProfileData data = base64Cache.getOrCompute(
+                                resolvedValue,
+                                () -> isValidBase64(resolvedValue) ? profileDataFromBase64(resolvedValue) : null
+                        );
+                        yield data != null ? data.createProfile() : null;
+                    }
+                    case "texture-id" -> {
+                        final @Nullable ProfileData data = textureIdCache.getOrCompute(
+                                resolvedValue,
+                                () -> TEXTURE_ID_PATTERN.matcher(resolvedValue).matches()
+                                        ? profileDataFromTextureId(resolvedValue)
+                                        : null
+                        );
+                        yield data != null ? data.createProfile() : null;
+                    }
                     default -> throw new IllegalStateException("Unreachable: source already validated.");
                 };
             }
@@ -219,20 +229,26 @@ public final class SkullBase implements ItemBase {
             this.entries = new LinkedHashMap<>(16, 0.75f, true);
         }
 
-        private synchronized @NotNull ProfileData getOrCompute(
+        private synchronized @Nullable ProfileData getOrCompute(
                 final @NotNull String key,
                 final @NotNull Supplier<ProfileData> factory
         ) {
             ProfileData data = this.entries.get(key);
+            if (data != null) {
+                return data;
+            }
+
+            data = factory.get();
             if (data == null) {
-                data = factory.get();
-                this.entries.put(key, data);
-                if (this.entries.size() > this.maxEntries) {
-                    final var iterator = this.entries.entrySet().iterator();
-                    if (iterator.hasNext()) {
-                        iterator.next();
-                        iterator.remove();
-                    }
+                return null;
+            }
+
+            this.entries.put(key, data);
+            if (this.entries.size() > this.maxEntries) {
+                final var iterator = this.entries.entrySet().iterator();
+                if (iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
                 }
             }
             return data;

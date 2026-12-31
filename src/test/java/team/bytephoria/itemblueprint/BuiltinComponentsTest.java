@@ -622,6 +622,33 @@ class BuiltinComponentsTest {
     }
 
     @Test
+    void buildsSkullWithDynamicBase64ProfileAndCachesValidValues() {
+        final ItemBlueprint blueprint = compile("""
+                type: skull
+                source: base64
+                value: "{texture}"
+                """);
+
+        final var validContext = team.bytephoria.itemblueprint.context.BlueprintContext.builder()
+                .placeholder("texture", "dGVzdA==")
+                .build();
+        final var first = blueprint.build(validContext).getItemMeta();
+        final var second = blueprint.build(validContext).getItemMeta();
+        assertNotNull(first);
+        assertNotNull(second);
+        assertNotNull(((org.bukkit.inventory.meta.SkullMeta) first).getPlayerProfile());
+        assertEquals(
+                ((org.bukkit.inventory.meta.SkullMeta) first).getPlayerProfile().getId(),
+                ((org.bukkit.inventory.meta.SkullMeta) second).getPlayerProfile().getId()
+        );
+
+        final var invalid = blueprint.build(team.bytephoria.itemblueprint.context.BlueprintContext.builder()
+                .placeholder("texture", "not-base64!")
+                .build());
+        assertEquals(Material.PLAYER_HEAD, invalid.getType());
+    }
+
+    @Test
     void reportsSkullErrorsWithExactPaths() {
         assertError(
                 registry().compile(TestSupport.yaml("""
