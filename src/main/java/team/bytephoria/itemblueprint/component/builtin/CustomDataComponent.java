@@ -114,17 +114,20 @@ public final class CustomDataComponent implements ItemComponent {
         final Map<NamespacedKey, String> finalValues = Map.copyOf(values);
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
             ) {
                 final PersistentDataContainer container = meta.getPersistentDataContainer();
-                finalValues.forEach((key, rawValue) -> container.set(
-                        key,
-                        PersistentDataType.STRING,
-                        context.resolve(rawValue)
-                ));
+                for (final Map.Entry<NamespacedKey, String> entry : finalValues.entrySet()) {
+                    container.set(
+                            entry.getKey(),
+                            PersistentDataType.STRING,
+                            context.resolve(entry.getValue())
+                    );
+                }
+                return true;
             }
         });
     }

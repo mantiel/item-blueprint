@@ -40,8 +40,9 @@ public final class ItemBlueprint {
      * Builds a fresh item stack, resolving placeholders from the given context.
      * <p>
      * Consecutive {@link CompiledMetaComponent} stages share a single item meta copy, which is
-     * written back with one {@code setItemMeta} call. Legacy {@link CompiledComponent} stages flush
-     * any pending meta before running so application order is preserved.
+     * written back with one {@code setItemMeta} call when at least one stage reports a modification.
+     * Legacy {@link CompiledComponent} stages flush any pending meta and discard the shared copy
+     * before running so application order is preserved.
      *
      * @param context placeholder context, use {@link BlueprintContext#empty()} when not needed
      * @return the built item stack
@@ -62,16 +63,17 @@ public final class ItemBlueprint {
                         continue;
                     }
                 }
-                metaStage.applyMeta(itemStack, sharedMeta, context);
-                metaDirty = true;
+                if (metaStage.applyMeta(itemStack, sharedMeta, context)) {
+                    metaDirty = true;
+                }
                 continue;
             }
 
             if (metaDirty) {
                 itemStack.setItemMeta(sharedMeta);
-                sharedMeta = null;
-                metaDirty = false;
             }
+            sharedMeta = null;
+            metaDirty = false;
             stage.apply(itemStack, context);
         }
 

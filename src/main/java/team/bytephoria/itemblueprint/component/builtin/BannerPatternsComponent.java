@@ -67,7 +67,7 @@ public final class BannerPatternsComponent implements ItemComponent {
         final List<Pattern> finalPatterns = List.copyOf(patterns);
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
@@ -76,7 +76,9 @@ public final class BannerPatternsComponent implements ItemComponent {
                     for (final Pattern pattern : finalPatterns) {
                         bannerMeta.addPattern(pattern);
                     }
+                    return true;
                 }
+                return false;
             }
         });
     }

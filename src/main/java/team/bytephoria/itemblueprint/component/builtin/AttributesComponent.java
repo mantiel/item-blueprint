@@ -87,7 +87,7 @@ public final class AttributesComponent implements ItemComponent {
         final List<CompiledModifier> finalModifiers = List.copyOf(modifiers);
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
@@ -95,6 +95,7 @@ public final class AttributesComponent implements ItemComponent {
                 for (final CompiledModifier modifier : finalModifiers) {
                     meta.addAttributeModifier(modifier.attribute(), modifier.modifier());
                 }
+                return true;
             }
         });
     }

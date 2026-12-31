@@ -51,14 +51,16 @@ public final class DyedColorComponent implements ItemComponent {
 
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
             ) {
                 if (meta instanceof final LeatherArmorMeta leatherMeta) {
                     leatherMeta.setColor(color);
+                    return true;
                 }
+                return false;
             }
         });
     }

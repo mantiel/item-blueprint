@@ -83,13 +83,13 @@ public final class PotionComponent implements ItemComponent {
 
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
             ) {
                 if (!(meta instanceof final PotionMeta potionMeta)) {
-                    return;
+                    return false;
                 }
 
                 if (finalType != null) {
@@ -101,6 +101,7 @@ public final class PotionComponent implements ItemComponent {
                 for (final CompiledEffect effect : finalEffects) {
                     potionMeta.addCustomEffect(effect.effect(), true);
                 }
+                return true;
             }
         });
     }

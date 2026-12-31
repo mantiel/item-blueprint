@@ -11,8 +11,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.spongepowered.configurate.ConfigurationNode;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.text.TextSerializers;
+
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -172,6 +175,73 @@ class ItemBlueprintRegistryTest {
                 .getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT);
         assertEquals(1, meta.getEnchantLevel(enchantmentRegistry.get(org.bukkit.NamespacedKey.minecraft("sharpness"))));
         assertTrue(meta.hasAttributeModifiers());
+    }
+
+    @Test
+    void nonMutatingMetaComponentsDoNotSwallowLegacyChanges() {
+        final ItemBlueprintRegistry registry = plainRegistry();
+        registry.components().register("legacy-name", node -> BlueprintResponse.success((itemStack, context) -> {
+            final ItemMeta meta = itemStack.getItemMeta();
+            if (meta == null) {
+                return;
+            }
+            meta.displayName(net.kyori.adventure.text.Component.text("Legacy"));
+            itemStack.setItemMeta(meta);
+        }));
+
+        final ItemBlueprint blueprint = registry.compile(TestSupport.yaml("""
+                material: DIAMOND_SWORD
+                components:
+                  trim:
+                    material: gold
+                    pattern: coast
+                  legacy-name: {}
+                  enchantments:
+                    - id: sharpness
+                      level: 1
+                """)).orElseThrow();
+
+        final ItemMeta meta = blueprint.build().getItemMeta();
+        assertNotNull(meta);
+        assertEquals("Legacy", PlainTextComponentSerializer.plainText().serialize(meta.displayName()));
+        final var enchantmentRegistry = io.papermc.paper.registry.RegistryAccess.registryAccess()
+                .getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT);
+        assertEquals(1, meta.getEnchantLevel(enchantmentRegistry.get(org.bukkit.NamespacedKey.minecraft("sharpness"))));
+    }
+
+    @Test
+    void skipsSetItemMetaWhenNoMetaComponentApplies() {
+        final AtomicInteger setMetaCalls = new AtomicInteger();
+        final ItemBlueprintRegistry registry = plainRegistry();
+        registry.bases().register("counting", node -> BlueprintResponse.success(context -> new ItemStack(Material.DIAMOND_SWORD) {
+            @Override
+            public boolean setItemMeta(final ItemMeta itemMeta) {
+                setMetaCalls.incrementAndGet();
+                return super.setItemMeta(itemMeta);
+            }
+        }));
+        registry.components().register("never-applies", node -> BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public boolean applyMeta(
+                    final ItemStack itemStack,
+                    final ItemMeta meta,
+                    final BlueprintContext context
+            ) {
+                return false;
+            }
+        }));
+
+        final ItemBlueprint blueprint = registry.compile(TestSupport.yaml("""
+                type: counting
+                components:
+                  trim:
+                    material: gold
+                    pattern: coast
+                  never-applies: {}
+                """)).orElseThrow();
+
+        assertEquals(Material.DIAMOND_SWORD, blueprint.build().getType());
+        assertEquals(0, setMetaCalls.get());
     }
 
     @Test

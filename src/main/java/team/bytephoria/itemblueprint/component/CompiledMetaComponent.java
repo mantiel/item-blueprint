@@ -23,8 +23,9 @@ public interface CompiledMetaComponent extends CompiledComponent {
      * @param itemStack item stack being built
      * @param meta item meta to mutate
      * @param context build-time placeholder context
+     * @return {@code true} if the meta was modified and must be written back to the item stack
      */
-    void applyMeta(
+    boolean applyMeta(
             final @NotNull ItemStack itemStack,
             final @NotNull ItemMeta meta,
             final @NotNull BlueprintContext context
@@ -40,8 +41,9 @@ public interface CompiledMetaComponent extends CompiledComponent {
             return;
         }
 
-        this.applyMeta(itemStack, meta, context);
-        itemStack.setItemMeta(meta);
+        if (this.applyMeta(itemStack, meta, context)) {
+            itemStack.setItemMeta(meta);
+        }
     }
 
 }

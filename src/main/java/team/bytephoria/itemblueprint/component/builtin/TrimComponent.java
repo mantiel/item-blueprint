@@ -65,14 +65,16 @@ public final class TrimComponent implements ItemComponent {
         final ArmorTrim trim = new ArmorTrim(trimMaterial, trimPattern);
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
             ) {
                 if (meta instanceof final ArmorMeta armorMeta) {
                     armorMeta.setTrim(trim);
+                    return true;
                 }
+                return false;
             }
         });
     }

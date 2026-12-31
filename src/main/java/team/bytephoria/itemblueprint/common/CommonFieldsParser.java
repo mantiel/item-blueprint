@@ -141,7 +141,7 @@ public final class CommonFieldsParser {
         final Integer finalCustomModelData = customModelData;
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
@@ -182,6 +182,7 @@ public final class CommonFieldsParser {
                 if (glow) {
                     meta.setEnchantmentGlintOverride(true);
                 }
+                return true;
             }
         });
     }

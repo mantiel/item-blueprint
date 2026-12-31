@@ -65,7 +65,7 @@ public final class EnchantmentsComponent implements ItemComponent {
         final List<CompiledEnchant> finalEnchants = List.copyOf(enchants);
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(
+            public boolean applyMeta(
                     final @NotNull ItemStack itemStack,
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
@@ -73,6 +73,7 @@ public final class EnchantmentsComponent implements ItemComponent {
                 for (final CompiledEnchant enchant : finalEnchants) {
                     meta.addEnchant(enchant.enchantment(), enchant.level(), true);
                 }
+                return true;
             }
         });
     }

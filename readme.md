@@ -308,8 +308,10 @@ time.
   Static names, static lore lines and immutable Bukkit values (`AttributeModifier`, `ArmorTrim`,
   `PotionEffect`, `Pattern`, `Color`) are prepared at compile time.
 - Built-in components and common fields implement `CompiledMetaComponent`, so consecutive meta
-  changes share a single `getItemMeta`/`setItemMeta` cycle per build. A custom legacy
-  `CompiledComponent` flushes pending meta before running, preserving application order.
+  changes share a single `getItemMeta`/`setItemMeta` cycle per build. Components return `false`
+  from `applyMeta` when they do not apply to the item type, and `setItemMeta` is skipped when no
+  stage changed the meta. A custom legacy `CompiledComponent` flushes pending meta before running,
+  preserving application order.
 - Blueprints with no common fields and no components never clone item meta.
 - Mixed lore lines with placeholders only re-serialize the dynamic lines on each build; static
   lines reuse their compiled components.
@@ -404,8 +406,9 @@ public final class LoreFooterComponent implements ItemComponent {
         final String raw = text.value();
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
-            public void applyMeta(final ItemStack itemStack, final ItemMeta meta, final BlueprintContext context) {
-                // mutate meta here; it is written back once after consecutive meta components
+            public boolean applyMeta(final ItemStack itemStack, final ItemMeta meta, final BlueprintContext context) {
+                // mutate meta here; return false when nothing changed so setItemMeta can be skipped
+                return true;
             }
         });
     }
