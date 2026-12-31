@@ -17,9 +17,11 @@
 
 **item-blueprint** is a config-driven, extensible item parser for **PaperMC**.
 It turns YAML into fully-built `ItemStack`s - material or player-head bases, common fields
-(name, lore, amount, custom model data), and an open-ended set of namespaced components
-(enchantments, attributes, armor trims, dyed leather, banner patterns, potions, custom data, and
-your own) applied in order.
+(name, lore, amount, custom model data, tooltip, rarity, durability and more), and an
+open-ended set of namespaced components (enchantments, attributes, armor trims, dyed leather,
+banner patterns, potions, custom data, books, fireworks, food, tools, and your own) applied in
+order. Built-ins are opt-in through presets, so every server can register only the features it
+actually uses.
 
 ---
 
@@ -48,13 +50,15 @@ menus, kits, `/give` commands, or reward systems.
 ## Features
 
 - Material and player-head (`skull`) bases out of the box — `player`, `base64` and `texture-id` sources.
-- Common fields with sane defaults and validation: `name`, `lore`, `amount`, `custom-model-data`, `glow`, `unbreakable`, `hide-flags`.
-- Extensible `components:` system — enchantments, attributes, armor trims, dyed leather, banner patterns, potions and a generic `custom-data` escape hatch, all built in.
+- Common fields with sane defaults and validation: `name`, `item-name`, `lore`, `amount`, `custom-model-data`, `glow`, `unbreakable`, `hide-flags`, `hide-tooltip`, `fire-resistant`, `max-stack-size`, `rarity`, `damage` and `max-damage`.
+- Extensible `components:` system — enchantments (including stored book enchants), attributes, armor trims, dyed leather, banner patterns, potions, `custom-data`, books, fireworks, food and tools are built in.
+- **Opt-in built-ins** via `BuiltinPreset` (`BASIC`, `EXTENDED`, `ALL`) or individual `BuiltinBase`/`BuiltinComponent` entries with `ItemBlueprintRegistry.builder()`.
 - Register your **own** bases and components via a simple SPI — no fork required.
 - Pluggable text formatting: MiniMessage, legacy `&` codes (optionally with `&#RRGGBB` hex colors), plain text, or your own `TextSerializer`.
 - Strict, path-aware parse errors (`BlueprintResponse`) instead of exceptions — a broken YAML edit never has to crash your plugin.
 - Optional lenient component mode for servers where add-on components may not be loaded.
 - Placeholder resolution (`{key}`) decoupled from any specific player/menu context.
+- Helpful errors when a known built-in base or component is not registered, naming the catalog entry or preset to enable.
 - No external database, no menu dependency — a single-purpose library.
 
 ---
@@ -102,6 +106,16 @@ components:
 final ItemBlueprintRegistry registry = ItemBlueprintRegistry.create();
 final ItemBlueprint blueprint = registry.compile(itemNode).orElseThrow();
 final ItemStack itemStack = blueprint.build();
+```
+
+`create()` registers the basic built-ins only. To enable optional components (books, fireworks,
+food, tools) or pick individual features, use the registry builder:
+
+```java
+final ItemBlueprintRegistry registry = ItemBlueprintRegistry.builder()
+        .preset(BuiltinPreset.BASIC, BuiltinPreset.EXTENDED)
+        .textSerializer(TextSerializers.plain())
+        .build();
 ```
 
 With placeholders resolved at build time:
@@ -154,12 +168,19 @@ Applied to every item after the base is built.
 | Field               | Type            | Default | Description |
 |---------------------|-----------------|---------|-------------|
 | `name`              | string          | none    | Display name, serialized with the configured `TextSerializer`. Italics are disabled by default. Blank names are ignored. |
+| `item-name`         | string          | none    | Item name component rendered in inventory tooltips, serialized with the configured `TextSerializer`. Supports placeholders. Blank values are ignored. |
 | `lore`              | list of strings | empty   | Lore lines serialized with the configured `TextSerializer`. Italics are disabled by default. |
 | `amount`            | integer         | `1`     | Item stack size, must be between `1` and `99`. |
 | `custom-model-data` | integer         | none    | Custom model data value. |
-| `glow`              | boolean         | `false` | Sets the enchantment glint override when `true`. |
+| `glow`              | boolean         | none    | Tri-state enchantment glint override: `true` forces glint, `false` forces no glint, absent keeps vanilla behavior. |
 | `unbreakable`       | boolean         | `false` | Sets the unbreakable flag. |
 | `hide-flags`        | list of strings | empty   | `ItemFlag` names in kebab-case, for example `hide-enchants`, `hide-attributes`, `hide-unbreakable`. |
+| `hide-tooltip`      | boolean         | `false` | Hides the entire item tooltip when `true`. |
+| `fire-resistant`    | boolean         | `false` | Prevents the item from burning in fire or lava when `true`. |
+| `max-stack-size`    | integer         | none    | Overrides the maximum stack size, between `1` and `99`. |
+| `rarity`            | string          | none    | `ItemRarity` name in kebab-case: `common`, `uncommon`, `rare` or `epic`. |
+| `damage`            | integer         | none    | Current damage value for damageable items, `0` or greater. Ignored by non-damageable items. |
+| `max-damage`        | integer         | none    | Maximum durability for damageable items, `1` or greater. Ignored by non-damageable items. |
 
 String, integer, boolean and double fields are validated strictly: a wrong node shape, an
 unparseable value or an out-of-range number returns a typed error instead of silently falling back
@@ -187,6 +208,9 @@ components:
 | `id`    | string  | required | Enchantment registry key (`sharpness` or `minecraft:sharpness`). |
 | `level` | integer | `1`      | Enchantment level, `1`–`255`. Applied bypassing vanilla level restrictions. |
 
+On enchanted books (`ENCHANTED_BOOK`) the entries are written as stored enchantments, so the
+same `enchantments` component works for regular items and books.
+
 #### `attributes`
 
 ```yaml
@@ -204,9 +228,11 @@ components:
 | `amount`    | number | no       | Finite number, defaults to `0.0`. |
 | `operation` | string | yes      | One of `add_number`, `add_scalar`, `multiply_scalar_1`, `multiply_scalar`. |
 | `slot`      | string | no       | Equipment slot group name, defaults to `any` (for example `mainhand`, `offhand`, `hand`, `head`, `chest`, `legs`, `feet`, `armor`). |
+| `id`        | string | no       | Explicit modifier key. Without a namespace it uses the configured registry namespace (for example `attack-bonus` becomes `<namespace>:attack-bonus`); `namespace:key` is also accepted. |
 
-Modifier keys are generated as `<namespace>:attribute-<index>`, where the namespace comes from
-`ItemBlueprintOptions`.
+Without `id`, modifier keys are generated as `<namespace>:attribute-<index>`, where the namespace
+comes from `ItemBlueprintOptions`. Explicit and generated ids must be unique within the item's
+`attributes` list.
 
 #### `trim`
 
@@ -290,6 +316,134 @@ explicit `namespace:key` entries are supported. Keys must be valid lowercase nam
 values must be scalar (maps and lists are rejected) and may contain placeholders resolved at build
 time.
 
+The following components are optional built-ins: they are not part of `BuiltinPreset.BASIC`. Enable
+them with `BuiltinPreset.EXTENDED`/`ALL` or individually with `BuiltinComponent.BOOK`, etc.
+
+#### `book`
+
+```yaml
+material: WRITTEN_BOOK
+components:
+  book:
+    title: "Field Guide"
+    author: "{player}"
+    pages:
+      - "First page"
+      - "Hello {player}"
+    generation: copy-of-original
+```
+
+| Field        | Type            | Default | Description |
+|--------------|-----------------|---------|-------------|
+| `title`      | string          | none    | Book title, serialized with the configured `TextSerializer`. Supports placeholders. |
+| `author`     | string          | none    | Book author, serialized with the configured `TextSerializer`. Supports placeholders. |
+| `pages`      | list of strings | none    | Written book pages, serialized with the configured `TextSerializer`. Supports placeholders. |
+| `generation` | string          | none    | `BookMeta.Generation` in kebab-case: `original`, `copy-of-original`, `copy-of-copy`, `tattered`. |
+
+Only applies to items with `BookMeta` (written books); other item types are left unchanged.
+
+#### `firework`
+
+```yaml
+material: FIREWORK_ROCKET
+components:
+  firework:
+    power: 2
+    effects:
+      - shape: ball
+        colors: ["#ff0000", "#00ff00"]
+        fade-colors: ["#0000ff"]
+        trail: true
+        flicker: true
+```
+
+| Field     | Type    | Default | Description |
+|-----------|---------|---------|-------------|
+| `power`   | integer | none    | Flight duration multiplier, `0`–`255`. |
+| `effects` | list    | empty   | List of firework effect maps (see below). |
+
+Firework effect entry:
+
+| Field         | Type            | Default | Description |
+|---------------|-----------------|---------|-------------|
+| `shape`       | string          | `ball`  | One of `ball`, `ball-large`, `star`, `creeper`, `burst`. |
+| `colors`      | list of strings | required | One or more hex colors (`#RRGGBB` or `RRGGBB`). Must not be empty. |
+| `fade-colors` | list of strings | empty   | Optional fade hex colors. |
+| `trail`       | boolean         | `false` | Adds the trail effect. |
+| `flicker`     | boolean         | `false` | Adds the flicker effect. |
+
+#### `firework-effect`
+
+Configures firework stars (`FIREWORK_STAR`) with a single effect map using the same fields as an
+entry of `firework.effects`:
+
+```yaml
+material: FIREWORK_STAR
+components:
+  firework-effect:
+    shape: star
+    colors: ["#123456"]
+    fade-colors: ["#654321"]
+```
+
+#### `food`
+
+Uses the Paper 1.21.1 food data component. Only configured fields are changed; omitted fields keep
+the item's previous food values.
+
+```yaml
+material: APPLE
+components:
+  food:
+    nutrition: 6
+    saturation: 0.8
+    can-always-eat: true
+    eat-seconds: 1.2
+```
+
+| Field            | Type    | Default | Description |
+|------------------|---------|---------|-------------|
+| `nutrition`      | integer | none    | Hunger restored, `0` or greater. |
+| `saturation`     | number  | none    | Saturation modifier, a non-negative finite number. |
+| `can-always-eat` | boolean | none    | Whether the item can be eaten even when not hungry. |
+| `eat-seconds`    | number  | none    | Time required to eat, a positive finite number of seconds. |
+
+#### `tool`
+
+Uses the Paper 1.21.1 tool data component. Only configured fields are changed; omitted fields keep
+the item's previous tool values.
+
+```yaml
+material: DIAMOND_PICKAXE
+components:
+  tool:
+    default-mining-speed: 8.0
+    damage-per-block: 2
+    rules:
+      - blocks: [stone, deepslate]
+        speed: 12.0
+        correct-for-drops: true
+      - tag: mineable/pickaxe
+        speed: 6.0
+```
+
+| Field                  | Type    | Default | Description |
+|------------------------|---------|---------|-------------|
+| `default-mining-speed` | number  | none    | Non-negative finite mining speed. |
+| `damage-per-block`     | integer | none    | Durability damage per broken block, `0` or greater. |
+| `rules`                | list    | empty   | List of tool rule maps. |
+
+Tool rule entry:
+
+| Field              | Type            | Default | Description |
+|--------------------|-----------------|---------|-------------|
+| `blocks`           | list of strings | one of | Block material names (for example `stone`, `deepslate`). Must not be empty. |
+| `tag`              | string          | one of | Block tag key (for example `mineable/pickaxe`). |
+| `speed`            | number          | none    | Non-negative finite mining speed override. |
+| `correct-for-drops` | boolean        | none    | Whether blocks drop items when mined with this tool. |
+
+Each rule must define exactly one of `blocks` or `tag`.
+
 ### Component order and no-op behavior
 
 - At build time the item is created from the base, then common fields are applied, then components
@@ -324,9 +478,46 @@ time.
 
 ---
 
+## Built-in presets and selective registration
+
+Built-ins are opt-in. `ItemBlueprintRegistry.create(...)` remains a shortcut for the `BASIC`
+preset, while `ItemBlueprintRegistry.builder()` starts with nothing registered so you can pick
+exactly what your plugin supports:
+
+```java
+final ItemBlueprintRegistry registry = ItemBlueprintRegistry.builder()
+        .preset(BuiltinPreset.BASIC)                              // basic bases + components
+        .component(BuiltinComponent.BOOK, BuiltinComponent.FIREWORK) // opt-in extras
+        .component("lore-footer", new LoreFooterComponent())    // custom component
+        .base("custom", customBase)                              // custom base
+        .namespace("my-plugin")
+        .textSerializer(TextSerializers.legacyAmpersand(true))
+        .lenientComponents()
+        .build();
+```
+
+| Preset     | Bases | Components |
+|------------|-------|------------|
+| `BASIC`    | `material`, `skull` | `enchantments`, `attributes`, `trim`, `dyed-color`, `banner-patterns`, `potion`, `custom-data` |
+| `EXTENDED` | none | `book`, `firework`, `firework-effect`, `food`, `tool` |
+| `ALL`      | every built-in base | every built-in component |
+
+- Catalog enums `BuiltinBase` and `BuiltinComponent` list every built-in with its configuration id.
+- Presets and catalog entries can also be added to an existing registry:
+  `BuiltinPreset.EXTENDED.apply(registry)`, `BuiltinComponent.BOOK.register(registry)` or
+  `BuiltinBase.SKULL.register(registry)`. `preset.apply(...)` skips ids that are already registered,
+  so custom registrations are never overwritten. Registering a duplicate id directly still throws
+  `IllegalStateException`.
+- Combining `preset(BASIC, EXTENDED)` is equivalent to `preset(ALL)`.
+- When strict component mode is on and a known built-in base/component is used without being
+  registered, the `UNKNOWN_TYPE` error names the catalog entry to enable (for example
+  `BuiltinComponent.BOOK` or `BuiltinBase.SKULL`).
+
 ## Options
 
-`ItemBlueprintRegistry.create(ItemBlueprintOptions)` configures the registry:
+Options can be passed to `ItemBlueprintRegistry.create(ItemBlueprintOptions)` or configured
+directly on `ItemBlueprintRegistry.builder()` (`.textSerializer(...)`, `.namespace(...)`,
+`.strictComponents(...)`, `.lenientComponents()`):
 
 ```java
 final ItemBlueprintRegistry registry = ItemBlueprintRegistry.create(ItemBlueprintOptions.builder()
@@ -338,13 +529,14 @@ final ItemBlueprintRegistry registry = ItemBlueprintRegistry.create(ItemBlueprin
 
 | Option             | Default                    | Description |
 |--------------------|----------------------------|-------------|
-| `textSerializer`   | `TextSerializers.miniMessage()` | Serializer used for names and lore. |
+| `textSerializer`   | `TextSerializers.miniMessage()` | Serializer used for names, item names, lore and book text. |
 | `namespace`        | `item-blueprint`           | Namespace for generated keys; must match `[a-z0-9._-]+`. |
 | `strictComponents` | `true`                     | Unknown component ids fail compilation with `UNKNOWN_TYPE`. |
 
-With `strictComponents(false)` / `lenientComponents()` unknown components are logged at warning
-level and skipped; all other component errors are still reported. `resetToDefaults()` clears
-registrations and registers the built-in bases/components again using the registry's options.
+With `strictComponents(false)` / `lenientComponents()` unknown components (including known but
+unregistered built-in components) are logged at warning level and skipped; all other component
+errors are still reported. `resetToDefaults()` clears registrations and registers the `BASIC` preset
+again using the registry's options.
 
 ---
 
@@ -365,14 +557,18 @@ entries, for example `material`, `components.enchantments[0].level`,
 a path segment while preserving these formats, and `orElseThrow()` throws an
 `IllegalStateException` containing `[path] message`.
 
+For `UNKNOWN_TYPE` errors, if the base type or component id matches a built-in that is not
+registered, the message names the corresponding `BuiltinBase` or `BuiltinComponent` entry (and
+mentions `BuiltinPreset`) so config authors know which feature to enable.
+
 ---
 
 ## Placeholders
 
 Text may contain `{key}` placeholders. Keys match `[a-z0-9_-]+`; unknown placeholders and malformed
 braces are left untouched. Values are substituted in a single pass, so replacement values are never
-re-resolved. Placeholders are resolved at build time in names, lore, skull values and custom data
-values.
+re-resolved. Placeholders are resolved at build time in names, item names, lore, skull values,
+custom data values and book title/author/pages.
 
 `BlueprintContext` resolves tokens with a precomputed hash table and allocates a builder only when
 at least one replacement occurs. Contexts can be built with the fluent builder or convenience
@@ -432,7 +628,8 @@ registry.bases().register("custom", node -> {
 ### Custom text serializer
 
 `TextSerializer` is a functional interface: `Component serialize(String raw)`. Pass it to
-`ItemBlueprintRegistry.create(serializer)` or `ItemBlueprintOptions.builder().textSerializer(...)`.
+`ItemBlueprintRegistry.create(serializer)`, `ItemBlueprintRegistry.builder().textSerializer(...)`
+or `ItemBlueprintOptions.builder().textSerializer(...)`.
 Wrap it in `new CachingTextSerializer(serializer, maxEntries)` when repeated dynamic texts justify
 a bounded LRU cache.
 
