@@ -3,10 +3,12 @@ package team.bytephoria.itemblueprint.context;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -69,7 +71,9 @@ class BlueprintContextTest {
     void builderRejectsNulls() {
         assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholder(null, "x"));
         assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholder("x", null));
-        assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholders(null));
+        assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholders((Map<String, String>) null));
+        assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholders((List<String>) null));
+        assertThrows(NullPointerException.class, () -> BlueprintContext.builder().placeholders((String[]) null));
     }
 
     @Test
@@ -77,6 +81,57 @@ class BlueprintContextTest {
         assertTrue(BlueprintContext.hasPlaceholders("{player}"));
         assertFalse(BlueprintContext.hasPlaceholders("plain text"));
         assertFalse(BlueprintContext.hasPlaceholders(""));
+    }
+
+    @Test
+    void staticFactoriesAndConvenienceOverloadsWork() {
+        assertEquals("Steve", BlueprintContext.of("player", "Steve").resolve("{player}"));
+        final BlueprintContext integerContext = BlueprintContext.builder()
+                .placeholder("price", 100)
+                .build();
+        assertEquals("100", integerContext.resolve("{price}"));
+
+        final BlueprintContext pairs = BlueprintContext.of("a", "1", "b", "2", "trailing");
+        assertEquals("1-2-trailing", pairs.resolve("{a}-{b}-trailing"));
+
+        final BlueprintContext list = BlueprintContext.builder()
+                .placeholders(List.of("a", "1", "b", "2"))
+                .build();
+        assertEquals("1/2", list.resolve("{a}/{b}"));
+
+        final BlueprintContext map = BlueprintContext.of(Map.of("player", "Alex"));
+        assertEquals("Alex", map.resolve("{player}"));
+    }
+
+    @Test
+    void leavesMalformedAndNestedBracesConsistent() {
+        final BlueprintContext context = BlueprintContext.of("player", "Steve");
+
+        assertEquals("prefix {unclosed", context.resolve("prefix {unclosed"));
+        assertEquals("{Steve", context.resolve("{{player}"));
+        assertEquals("{missing}", context.resolve("{missing}"));
+        assertEquals("Steve-Steve", context.resolve("{player}-{player}"));
+
+        final BlueprintContext bracesInValue = BlueprintContext.of("a", "{b}");
+        assertEquals("{b}-{b}", bracesInValue.resolve("{a}-{a}"));
+    }
+
+    @Test
+    void returnsSameStringWhenNothingIsReplaced() {
+        final BlueprintContext context = BlueprintContext.of("player", "Steve");
+        final String raw = "Hello {missing}, {Player}, {bad.key}";
+
+        assertSame(raw, context.resolve(raw));
+    }
+
+    @Test
+    void ignoresKeysOutsideLowercasePlaceholderAlphabet() {
+        final BlueprintContext context = BlueprintContext.builder()
+                .placeholder("Player", "Steve")
+                .placeholder("bad.key", "nope")
+                .build();
+
+        assertEquals("{Player} {bad.key}", context.resolve("{Player} {bad.key}"));
     }
 
 }

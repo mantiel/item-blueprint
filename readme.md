@@ -367,9 +367,21 @@ a path segment while preserving these formats, and `orElseThrow()` throws an
 
 ## Placeholders
 
-Text may contain `{key}` placeholders. Keys match `[a-z0-9_-]+`; unknown placeholders are left
-untouched. Values are substituted in a single pass, so replacement values are never re-resolved.
-Placeholders are resolved at build time in names, lore, skull values and custom data values.
+Text may contain `{key}` placeholders. Keys match `[a-z0-9_-]+`; unknown placeholders and malformed
+braces are left untouched. Values are substituted in a single pass, so replacement values are never
+re-resolved. Placeholders are resolved at build time in names, lore, skull values and custom data
+values.
+
+`BlueprintContext` resolves tokens with a precomputed hash table and allocates a builder only when
+at least one replacement occurs. Contexts can be built with the fluent builder or convenience
+factories:
+
+```java
+final BlueprintContext context = BlueprintContext.of("player", "Steve", "price", "100");
+```
+
+`of(...)` also accepts a `Map<String, String>`, and the builder supports alternating varargs pairs
+and integer values (`placeholder("price", 100)`).
 
 ---
 
