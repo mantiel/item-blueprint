@@ -15,6 +15,14 @@ public final class DyedColorComponent implements ItemComponent {
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
+        if (ConfigNodes.isAbsent(configurationNode) || configurationNode.isMap() || configurationNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "'dyed-color' requires a hex color value (e.g. '#00FF00')."
+            );
+        }
+
         final String raw = configurationNode.getString();
         if (raw == null || raw.isBlank()) {
             return BlueprintResponse.error(BlueprintResult.MISSING_FIELD, "", "'dyed-color' requires a hex color value.");
@@ -22,7 +30,11 @@ public final class DyedColorComponent implements ItemComponent {
 
         final Color color = ConfigNodes.parseHexColor(raw);
         if (color == null) {
-            return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "", "'" + raw + "' is not a valid hex color (expected e.g. '#00FF00').");
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "",
+                    "'" + raw + "' is not a valid hex color (expected e.g. '#00FF00')."
+            );
         }
 
         return BlueprintResponse.success((itemStack, context) -> {

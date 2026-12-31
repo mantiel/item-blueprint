@@ -20,23 +20,27 @@ public final class EnchantmentsComponent implements ItemComponent {
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
+        if (ConfigNodes.isAbsent(configurationNode)) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
+        if (!configurationNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "The enchantments component must be a list of enchantments."
+            );
+        }
+
         final List<CompiledEnchant> enchants = new ArrayList<>();
 
         int index = 0;
-        for (final ConfigurationNode entry : ConfigNodes.childrenList(configurationNode)) {
-            final BlueprintResponse<String> idResponse = ConfigNodes.requiredString(entry, "id");
-            if (!idResponse.isSuccess()) {
-                return idResponse.propagate("[" + index + "]");
+        for (final ConfigurationNode entry : configurationNode.childrenList()) {
+            final BlueprintResponse<CompiledEnchant> enchantResponse = this.compileEnchant(entry);
+            if (!enchantResponse.isSuccess()) {
+                return enchantResponse.propagate("[" + index + "]");
             }
 
-            final Registry<Enchantment> enchantmentRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
-            final Enchantment enchantment = ConfigNodes.registryValue(enchantmentRegistry, idResponse.value());
-            if (enchantment == null) {
-                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "[" + index + "].id", "Unknown enchantment '" + idResponse.value() + "'.");
-            }
-
-            final int level = ConfigNodes.optionalInt(entry, "level", 1);
-            enchants.add(new CompiledEnchant(enchantment, level));
+            enchants.add(enchantResponse.value());
             index++;
         }
 
@@ -50,6 +54,42 @@ public final class EnchantmentsComponent implements ItemComponent {
             finalEnchants.forEach(enchant -> meta.addEnchant(enchant.enchantment(), enchant.level(), true));
             itemStack.setItemMeta(meta);
         });
+    }
+
+    private @NotNull BlueprintResponse<CompiledEnchant> compileEnchant(final @NotNull ConfigurationNode entry) {
+        if (!entry.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "Enchantment entry must be a map."
+            );
+        }
+
+        final BlueprintResponse<String> idResponse = ConfigNodes.requiredString(entry, "id");
+        if (!idResponse.isSuccess()) {
+            return idResponse.propagate("");
+        }
+
+        final Registry<Enchantment> enchantmentRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
+        final Enchantment enchantment = ConfigNodes.registryValue(enchantmentRegistry, idResponse.value());
+        if (enchantment == null) {
+            return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "id", "Unknown enchantment '" + idResponse.value() + "'.");
+        }
+
+        final BlueprintResponse<Integer> levelResponse = ConfigNodes.intField(entry, "level", 1);
+        if (!levelResponse.isSuccess()) {
+            return levelResponse.propagate("");
+        }
+        final int level = levelResponse.value();
+        if (level < 1 || level > 255) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "level",
+                    "Enchantment level must be between 1 and 255 (got " + level + ")."
+            );
+        }
+
+        return BlueprintResponse.success(new CompiledEnchant(enchantment, level));
     }
 
     private record CompiledEnchant(@NotNull Enchantment enchantment, int level) { }

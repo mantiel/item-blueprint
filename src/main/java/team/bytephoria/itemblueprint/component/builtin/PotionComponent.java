@@ -24,21 +24,35 @@ public final class PotionComponent implements ItemComponent {
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
-        final String rawType = configurationNode.node("type").getString();
+        if (ConfigNodes.isAbsent(configurationNode) || !configurationNode.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "The potion component must be a map."
+            );
+        }
+
         PotionType potionType = null;
-        if (rawType != null) {
-            potionType = ConfigNodes.kebabToEnum(rawType, PotionType.class);
+        if (!ConfigNodes.isAbsent(configurationNode.node("type"))) {
+            final BlueprintResponse<String> typeResponse = ConfigNodes.stringField(configurationNode, "type", "");
+            if (!typeResponse.isSuccess()) {
+                return typeResponse.propagate("");
+            }
+            potionType = ConfigNodes.kebabToEnum(typeResponse.value(), PotionType.class);
             if (potionType == null) {
-                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "type", "Unknown potion type '" + rawType + "'.");
+                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "type", "Unknown potion type '" + typeResponse.value() + "'.");
             }
         }
 
-        final String rawColor = configurationNode.node("color").getString();
         Color color = null;
-        if (rawColor != null) {
-            color = ConfigNodes.parseHexColor(rawColor);
+        if (!ConfigNodes.isAbsent(configurationNode.node("color"))) {
+            final BlueprintResponse<String> colorResponse = ConfigNodes.stringField(configurationNode, "color", "");
+            if (!colorResponse.isSuccess()) {
+                return colorResponse.propagate("");
+            }
+            color = ConfigNodes.parseHexColor(colorResponse.value());
             if (color == null) {
-                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "color", "'" + rawColor + "' is not a valid hex color.");
+                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "color", "'" + colorResponse.value() + "' is not a valid hex color.");
             }
         }
 
@@ -64,38 +78,88 @@ public final class PotionComponent implements ItemComponent {
                 potionMeta.setColor(finalColor);
             }
 
-            if (finalEffects != null) {
-                finalEffects.forEach(effect -> potionMeta.addCustomEffect(
-                        new PotionEffect(effect.type(), effect.duration(), effect.amplifier()), true));
-            }
+            finalEffects.forEach(effect -> potionMeta.addCustomEffect(
+                    new PotionEffect(effect.type(), effect.duration(), effect.amplifier()), true));
 
             itemStack.setItemMeta(potionMeta);
         });
     }
 
     private @NotNull BlueprintResponse<List<CompiledEffect>> compileEffects(final @NotNull ConfigurationNode effectsNode) {
+        if (ConfigNodes.isAbsent(effectsNode)) {
+            return BlueprintResponse.success(List.of());
+        }
+        if (!effectsNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "Potion effects must be a list."
+            );
+        }
+
         final List<CompiledEffect> effects = new ArrayList<>();
 
         int index = 0;
-        for (final ConfigurationNode entry : ConfigNodes.childrenList(effectsNode)) {
-            final BlueprintResponse<String> typeResponse = ConfigNodes.requiredString(entry, "type");
-            if (!typeResponse.isSuccess()) {
-                return typeResponse.propagate("[" + index + "]");
+        for (final ConfigurationNode entry : effectsNode.childrenList()) {
+            final BlueprintResponse<CompiledEffect> effectResponse = this.compileEffect(entry);
+            if (!effectResponse.isSuccess()) {
+                return effectResponse.propagate("[" + index + "]");
             }
 
-            final Registry<PotionEffectType> potionEffectRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.MOB_EFFECT);
-            final PotionEffectType effectType = ConfigNodes.registryValue(potionEffectRegistry, typeResponse.value());
-            if (effectType == null) {
-                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "[" + index + "].type", "Unknown potion effect '" + typeResponse.value() + "'.");
-            }
-
-            final int duration = ConfigNodes.optionalInt(entry, "duration", 200);
-            final int amplifier = ConfigNodes.optionalInt(entry, "amplifier", 0);
-            effects.add(new CompiledEffect(effectType, duration, amplifier));
+            effects.add(effectResponse.value());
             index++;
         }
 
         return BlueprintResponse.success(List.copyOf(effects));
+    }
+
+    private @NotNull BlueprintResponse<CompiledEffect> compileEffect(final @NotNull ConfigurationNode entry) {
+        if (!entry.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "Potion effect entry must be a map."
+            );
+        }
+
+        final BlueprintResponse<String> typeResponse = ConfigNodes.requiredString(entry, "type");
+        if (!typeResponse.isSuccess()) {
+            return typeResponse.propagate("");
+        }
+
+        final Registry<PotionEffectType> potionEffectRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.MOB_EFFECT);
+        final PotionEffectType effectType = ConfigNodes.registryValue(potionEffectRegistry, typeResponse.value());
+        if (effectType == null) {
+            return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "type", "Unknown potion effect '" + typeResponse.value() + "'.");
+        }
+
+        final BlueprintResponse<Integer> durationResponse = ConfigNodes.intField(entry, "duration", 200);
+        if (!durationResponse.isSuccess()) {
+            return durationResponse.propagate("");
+        }
+        final int duration = durationResponse.value();
+        if (duration < -1) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "duration",
+                    "Potion effect duration must be -1 (infinite) or greater (got " + duration + ")."
+            );
+        }
+
+        final BlueprintResponse<Integer> amplifierResponse = ConfigNodes.intField(entry, "amplifier", 0);
+        if (!amplifierResponse.isSuccess()) {
+            return amplifierResponse.propagate("");
+        }
+        final int amplifier = amplifierResponse.value();
+        if (amplifier < 0 || amplifier > 255) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "amplifier",
+                    "Potion effect amplifier must be between 0 and 255 (got " + amplifier + ")."
+            );
+        }
+
+        return BlueprintResponse.success(new CompiledEffect(effectType, duration, amplifier));
     }
 
     private record CompiledEffect(@NotNull PotionEffectType type, int duration, int amplifier) { }

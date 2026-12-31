@@ -6,15 +6,17 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
+import team.bytephoria.itemblueprint.util.ConfigNodes;
 
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class ItemBaseRegistry {
 
-    private final @NotNull Map<String, ItemBase> bases = new HashMap<>();
+    private final @NotNull Map<String, ItemBase> bases = new ConcurrentHashMap<>();
 
     public void clear() {
         this.bases.clear();
@@ -22,21 +24,22 @@ public final class ItemBaseRegistry {
 
     public void register(final @NotNull String id, final @NotNull ItemBase base) {
         final String key = normalize(id);
-        if (this.bases.containsKey(key)) {
+        if (key.isEmpty()) {
+            throw new IllegalArgumentException("Item base id must not be blank.");
+        }
+        Objects.requireNonNull(base, "base");
+
+        if (this.bases.putIfAbsent(key, base) != null) {
             throw new IllegalStateException("Item base '" + key + "' is already registered.");
         }
-
-        this.bases.put(key, base);
     }
 
     public void unregister(final @NotNull String id) {
-        final String normalizedId = normalize(id);
-        this.bases.remove(normalizedId);
+        this.bases.remove(normalize(id));
     }
 
     public boolean isRegistered(final @NotNull String id) {
-        final String normalizedId = normalize(id);
-        return this.bases.containsKey(normalizedId);
+        return this.bases.containsKey(normalize(id));
     }
 
     public @NotNull @Unmodifiable Set<String> registeredIds() {
@@ -44,12 +47,16 @@ public final class ItemBaseRegistry {
     }
 
     private @Nullable ItemBase find(final @NotNull String id) {
-        final String normalizedId = normalize(id);
-        return this.bases.get(normalizedId);
+        return this.bases.get(normalize(id));
     }
 
     public @NotNull BlueprintResponse<CompiledBase> compile(final @NotNull ConfigurationNode itemNode) {
-        final String type = itemNode.node("type").getString("material");
+        final BlueprintResponse<String> typeResponse = ConfigNodes.stringField(itemNode, "type", "material");
+        if (!typeResponse.isSuccess()) {
+            return typeResponse.propagate("");
+        }
+
+        final String type = typeResponse.value();
         final ItemBase base = this.find(type);
         if (base == null) {
             return BlueprintResponse.error(BlueprintResult.UNKNOWN_TYPE, "type", "Unknown item base '" + type + "'.");
@@ -59,6 +66,7 @@ public final class ItemBaseRegistry {
     }
 
     private static @NotNull String normalize(final @NotNull String id) {
-        return id.trim().toLowerCase(Locale.ROOT);
+        return Objects.requireNonNull(id, "id").trim().toLowerCase(Locale.ROOT);
     }
+
 }

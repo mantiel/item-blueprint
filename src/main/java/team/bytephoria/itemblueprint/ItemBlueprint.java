@@ -7,6 +7,7 @@ import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.context.BlueprintContext;
 
 import java.util.List;
+import java.util.Objects;
 
 public final class ItemBlueprint {
 
@@ -19,16 +20,20 @@ public final class ItemBlueprint {
             final @NotNull CompiledComponent commonFields,
             final @NotNull List<CompiledComponent> components
     ) {
-        this.base = base;
-        this.commonFields = commonFields;
-        this.components = components;
+        this.base = Objects.requireNonNull(base, "base");
+        this.commonFields = Objects.requireNonNull(commonFields, "commonFields");
+        this.components = List.copyOf(Objects.requireNonNull(components, "components"));
     }
 
     public @NotNull ItemStack build(final @NotNull BlueprintContext context) {
+        Objects.requireNonNull(context, "context");
+
         final ItemStack itemStack = this.base.build(context);
 
         this.commonFields.apply(itemStack, context);
-        this.components.forEach(component -> component.apply(itemStack, context));
+        for (final CompiledComponent component : this.components) {
+            component.apply(itemStack, context);
+        }
 
         return itemStack;
     }

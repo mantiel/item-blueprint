@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
+import team.bytephoria.itemblueprint.ItemBlueprintOptions;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
@@ -19,15 +20,40 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public final class AttributesComponent implements ItemComponent {
 
+    private final @NotNull String namespace;
+
+    public AttributesComponent() {
+        this(ItemBlueprintOptions.DEFAULT_NAMESPACE);
+    }
+
+    public AttributesComponent(final @NotNull String namespace) {
+        this.namespace = Objects.requireNonNull(namespace, "namespace");
+        if (NamespacedKey.fromString(namespace + ":probe") == null) {
+            throw new IllegalArgumentException("Invalid namespace '" + namespace + "'.");
+        }
+    }
+
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
+        if (ConfigNodes.isAbsent(configurationNode)) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
+        if (!configurationNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "The attributes component must be a list of attribute modifiers."
+            );
+        }
+
         final List<CompiledModifier> modifiers = new ArrayList<>();
 
         int index = 0;
-        for (final ConfigurationNode entry : ConfigNodes.childrenList(configurationNode)) {
+        for (final ConfigurationNode entry : configurationNode.childrenList()) {
             final BlueprintResponse<CompiledModifier> modifierResponse = this.compileModifier(entry, index);
             if (!modifierResponse.isSuccess()) {
                 return modifierResponse.propagate("[" + index + "]");
@@ -50,9 +76,17 @@ public final class AttributesComponent implements ItemComponent {
     }
 
     private @NotNull BlueprintResponse<CompiledModifier> compileModifier(final @NotNull ConfigurationNode entry, final int index) {
+        if (!entry.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "Attribute modifier must be a map."
+            );
+        }
+
         final BlueprintResponse<String> attributeResponse = ConfigNodes.requiredString(entry, "attribute");
         if (!attributeResponse.isSuccess()) {
-            return attributeResponse.propagate("attribute");
+            return attributeResponse.propagate("");
         }
 
         final Registry<Attribute> attributeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ATTRIBUTE);
@@ -61,11 +95,18 @@ public final class AttributesComponent implements ItemComponent {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "attribute", "Unknown attribute '" + attributeResponse.value() + "'.");
         }
 
-        final double amount = entry.node("amount").getDouble(0.0);
+        final BlueprintResponse<Double> amountResponse = ConfigNodes.doubleField(entry, "amount", 0.0);
+        if (!amountResponse.isSuccess()) {
+            return amountResponse.propagate("");
+        }
+        final double amount = amountResponse.value();
+        if (!Double.isFinite(amount)) {
+            return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "amount", "Field 'amount' must be a finite number.");
+        }
 
         final BlueprintResponse<String> operationResponse = ConfigNodes.requiredString(entry, "operation");
         if (!operationResponse.isSuccess()) {
-            return operationResponse.propagate("operation");
+            return operationResponse.propagate("");
         }
 
         final AttributeModifier.Operation operation = ConfigNodes.kebabToEnum(operationResponse.value(), AttributeModifier.Operation.class);
@@ -73,13 +114,17 @@ public final class AttributesComponent implements ItemComponent {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "operation", "Unknown operation '" + operationResponse.value() + "'.");
         }
 
-        final String rawSlot = ConfigNodes.optionalString(entry, "slot", "any");
-        final EquipmentSlotGroup slotGroup = EquipmentSlotGroup.getByName(rawSlot.toLowerCase(Locale.ROOT));
+        final BlueprintResponse<String> slotResponse = ConfigNodes.stringField(entry, "slot", "any");
+        if (!slotResponse.isSuccess()) {
+            return slotResponse.propagate("");
+        }
+        final String rawSlot = slotResponse.value();
+        final EquipmentSlotGroup slotGroup = EquipmentSlotGroup.getByName(rawSlot.trim().toLowerCase(Locale.ROOT));
         if (slotGroup == null) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "slot", "Unknown equipment slot group '" + rawSlot + "'.");
         }
 
-        final NamespacedKey modifierKey = new NamespacedKey("item-blueprint", "attribute-" + index);
+        final NamespacedKey modifierKey = new NamespacedKey(this.namespace, "attribute-" + index);
         return BlueprintResponse.success(new CompiledModifier(attribute, modifierKey, amount, operation, slotGroup));
     }
 

@@ -5,10 +5,12 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.text.TextSerializer;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
@@ -25,48 +27,96 @@ public final class CommonFieldsParser {
             final @NotNull ConfigurationNode node,
             final @NotNull TextSerializer textSerializer
     ) {
-        final int amount = ConfigNodes.optionalInt(node, "amount", 1);
-        final String rawName = ConfigNodes.string(node, "name");
-        final List<String> rawLore = ConfigNodes.stringList(node.node("lore"));
-        final Integer customModelData = node.node("custom-model-data").virtual() ? null : node.node("custom-model-data").getInt();
-        final boolean glow = ConfigNodes.optionalBoolean(node, "glow", false);
-        final boolean unbreakable = ConfigNodes.optionalBoolean(node, "unbreakable", false);
-
-        final List<ItemFlag> hideFlags = new ArrayList<>();
-        for (final String rawFlag : ConfigNodes.stringList(node.node("hide-flags"))) {
-            final ItemFlag flag = ConfigNodes.kebabToEnum(rawFlag, ItemFlag.class);
-            if (flag == null) {
-                return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "hide-flags", "Unknown item flag '" + rawFlag + "'.");
-            }
-
-            hideFlags.add(flag);
+        final BlueprintResponse<Integer> amountResponse = ConfigNodes.intField(node, "amount", 1);
+        if (!amountResponse.isSuccess()) {
+            return amountResponse.propagate("");
+        }
+        final int amount = amountResponse.value();
+        if (amount < 1 || amount > 99) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "amount",
+                    "Field 'amount' must be between 1 and 99 (got " + amount + ")."
+            );
         }
 
-        final List<ItemFlag> finalHideFlags = List.copyOf(hideFlags);
+        final BlueprintResponse<String> nameResponse = ConfigNodes.stringField(node, "name", "");
+        if (!nameResponse.isSuccess()) {
+            return nameResponse.propagate("");
+        }
+        final String rawName = nameResponse.value();
+        final boolean hasName = !rawName.isBlank();
+        final @Nullable Component staticName = hasName && !BlueprintContext.hasPlaceholders(rawName)
+                ? withoutDefaultItalics(ConfigNodes.resolveText(rawName, BlueprintContext.empty(), textSerializer))
+                : null;
+
+        final BlueprintResponse<List<String>> loreResponse = readLore(node);
+        if (!loreResponse.isSuccess()) {
+            return loreResponse.propagate("");
+        }
+        final List<String> rawLore = loreResponse.value();
+        final @Nullable List<Component> staticLore = rawLore.stream().noneMatch(BlueprintContext::hasPlaceholders)
+                ? rawLore.stream()
+                        .map(line -> withoutDefaultItalics(ConfigNodes.resolveText(line, BlueprintContext.empty(), textSerializer)))
+                        .toList()
+                : null;
+
+        Integer customModelData = null;
+        if (!ConfigNodes.isAbsent(node.node("custom-model-data"))) {
+            final BlueprintResponse<Integer> customModelDataResponse = ConfigNodes.intField(node, "custom-model-data", 0);
+            if (!customModelDataResponse.isSuccess()) {
+                return customModelDataResponse.propagate("");
+            }
+            customModelData = customModelDataResponse.value();
+        }
+
+        final BlueprintResponse<Boolean> glowResponse = ConfigNodes.booleanField(node, "glow", false);
+        if (!glowResponse.isSuccess()) {
+            return glowResponse.propagate("");
+        }
+        final boolean glow = glowResponse.value();
+
+        final BlueprintResponse<Boolean> unbreakableResponse = ConfigNodes.booleanField(node, "unbreakable", false);
+        if (!unbreakableResponse.isSuccess()) {
+            return unbreakableResponse.propagate("");
+        }
+        final boolean unbreakable = unbreakableResponse.value();
+
+        final BlueprintResponse<List<ItemFlag>> hideFlagsResponse = readHideFlags(node);
+        if (!hideFlagsResponse.isSuccess()) {
+            return hideFlagsResponse.propagate("");
+        }
+        final List<ItemFlag> hideFlags = hideFlagsResponse.value();
+
+        final Integer finalCustomModelData = customModelData;
         return BlueprintResponse.success((itemStack, context) -> {
-            itemStack.setAmount(Math.max(1, amount));
+            itemStack.setAmount(amount);
 
             final ItemMeta meta = itemStack.getItemMeta();
             if (meta == null) {
                 return;
             }
 
-            if (rawName != null && !rawName.isBlank()) {
-                meta.displayName(withoutDefaultItalics(ConfigNodes.resolveText(rawName, context, textSerializer)));
+            if (hasName) {
+                meta.displayName(staticName != null
+                        ? staticName
+                        : withoutDefaultItalics(ConfigNodes.resolveText(rawName, context, textSerializer)));
             }
 
             if (!rawLore.isEmpty()) {
-                meta.lore(rawLore.stream()
-                        .map(line -> withoutDefaultItalics(ConfigNodes.resolveText(line, context, textSerializer)))
-                        .toList());
+                meta.lore(staticLore != null
+                        ? staticLore
+                        : rawLore.stream()
+                                .map(line -> withoutDefaultItalics(ConfigNodes.resolveText(line, context, textSerializer)))
+                                .toList());
             }
 
-            if (customModelData != null) {
-                meta.setCustomModelData(customModelData);
+            if (finalCustomModelData != null) {
+                meta.setCustomModelData(finalCustomModelData);
             }
 
             meta.setUnbreakable(unbreakable);
-            finalHideFlags.forEach(meta::addItemFlags);
+            hideFlags.forEach(meta::addItemFlags);
 
             if (glow) {
                 meta.setEnchantmentGlintOverride(true);
@@ -76,7 +126,85 @@ public final class CommonFieldsParser {
         });
     }
 
+    private static @NotNull BlueprintResponse<List<String>> readLore(final @NotNull ConfigurationNode node) {
+        final ConfigurationNode loreNode = node.node("lore");
+        if (ConfigNodes.isAbsent(loreNode)) {
+            return BlueprintResponse.success(List.of());
+        }
+        if (!loreNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "lore",
+                    "Field 'lore' must be a list of strings."
+            );
+        }
+
+        final List<String> lines = new ArrayList<>();
+        int index = 0;
+        for (final ConfigurationNode lineNode : loreNode.childrenList()) {
+            if (lineNode.isMap() || lineNode.isList()) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "lore[" + index + "]",
+                        "Lore line must be a string."
+                );
+            }
+            final String line = lineNode.getString();
+            if (line == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "lore[" + index + "]",
+                        "Lore line must be a string."
+                );
+            }
+            lines.add(line);
+            index++;
+        }
+
+        return BlueprintResponse.success(List.copyOf(lines));
+    }
+
+    private static @NotNull BlueprintResponse<List<ItemFlag>> readHideFlags(final @NotNull ConfigurationNode node) {
+        final ConfigurationNode flagsNode = node.node("hide-flags");
+        if (ConfigNodes.isAbsent(flagsNode)) {
+            return BlueprintResponse.success(List.of());
+        }
+        if (!flagsNode.isList()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "hide-flags",
+                    "Field 'hide-flags' must be a list of item flags."
+            );
+        }
+
+        final List<ItemFlag> flags = new ArrayList<>();
+        int index = 0;
+        for (final ConfigurationNode flagNode : flagsNode.childrenList()) {
+            if (flagNode.isMap() || flagNode.isList()) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "hide-flags[" + index + "]",
+                        "Item flag must be a string."
+                );
+            }
+            final String rawFlag = flagNode.getString("");
+            final ItemFlag flag = ConfigNodes.kebabToEnum(rawFlag, ItemFlag.class);
+            if (flag == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "hide-flags[" + index + "]",
+                        "Unknown item flag '" + rawFlag + "'."
+                );
+            }
+            flags.add(flag);
+            index++;
+        }
+
+        return BlueprintResponse.success(List.copyOf(flags));
+    }
+
     private static @NotNull Component withoutDefaultItalics(final @NotNull Component component) {
         return component.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
+
 }

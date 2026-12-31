@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,7 +29,15 @@ public final class BlueprintContext {
         return new Builder();
     }
 
+    public static boolean hasPlaceholders(final @NotNull String raw) {
+        return raw.indexOf('{') >= 0;
+    }
+
     public @NotNull String resolve(final @NotNull String raw) {
+        if (this.placeholders.isEmpty() || raw.indexOf('{') < 0) {
+            return raw;
+        }
+
         final Matcher matcher = PLACEHOLDER_PATTERN.matcher(raw);
         final StringBuilder result = new StringBuilder();
 
@@ -48,18 +57,23 @@ public final class BlueprintContext {
         private Builder() { }
 
         public @NotNull Builder placeholder(final @NotNull String key, final @NotNull String value) {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
             this.placeholders.put(key, value);
             return this;
         }
 
         public @NotNull Builder placeholders(final @NotNull Map<String, String> values) {
+            Objects.requireNonNull(values, "values");
             this.placeholders.putAll(values);
             return this;
         }
 
         @Contract(" -> new")
         public @NotNull BlueprintContext build() {
-            return new BlueprintContext(new HashMap<>(this.placeholders));
+            return this.placeholders.isEmpty()
+                    ? EMPTY
+                    : new BlueprintContext(Map.copyOf(this.placeholders));
         }
 
     }

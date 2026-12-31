@@ -5,24 +5,94 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
+import team.bytephoria.itemblueprint.BlueprintResult;
+import team.bytephoria.itemblueprint.ItemBlueprintOptions;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 public final class CustomDataComponent implements ItemComponent {
 
+    private final @NotNull String namespace;
+
+    public CustomDataComponent() {
+        this(ItemBlueprintOptions.DEFAULT_NAMESPACE);
+    }
+
+    public CustomDataComponent(final @NotNull String namespace) {
+        this.namespace = Objects.requireNonNull(namespace, "namespace");
+        if (NamespacedKey.fromString(namespace + ":probe") == null) {
+            throw new IllegalArgumentException("Invalid namespace '" + namespace + "'.");
+        }
+    }
+
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
-        final Map<String, String> values = new LinkedHashMap<>();
-        for (final Map.Entry<Object, ? extends ConfigurationNode> entry : configurationNode.childrenMap().entrySet()) {
-            values.put(String.valueOf(entry.getKey()), entry.getValue().getString(""));
+        if (ConfigNodes.isAbsent(configurationNode)) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
+        if (!configurationNode.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "The custom-data component must be a map of keys to scalar values."
+            );
         }
 
-        final Map<String, String> finalValues = Map.copyOf(values);
+        final Map<NamespacedKey, String> values = new LinkedHashMap<>();
+        for (final Map.Entry<Object, ? extends ConfigurationNode> entry : configurationNode.childrenMap().entrySet()) {
+            final String rawKey = String.valueOf(entry.getKey());
+            final NamespacedKey key = this.parseKey(rawKey);
+            if (key == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        rawKey,
+                        "Invalid custom-data key '" + rawKey + "'. Keys must be lowercase and may only contain letters, digits, '.', '_' and '-'."
+                );
+            }
+            if (values.containsKey(key)) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        rawKey,
+                        "Duplicate custom-data key '" + rawKey + "'."
+                );
+            }
+
+            final ConfigurationNode valueNode = entry.getValue();
+            if (ConfigNodes.isAbsent(valueNode)) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        rawKey,
+                        "Custom-data key '" + rawKey + "' must have a scalar value."
+                );
+            }
+            if (valueNode.isMap() || valueNode.isList()) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        rawKey,
+                        "Value for custom-data key '" + rawKey + "' must be a scalar."
+                );
+            }
+
+            final String rawValue = valueNode.getString();
+            if (rawValue == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        rawKey,
+                        "Custom-data key '" + rawKey + "' must have a scalar value."
+                );
+            }
+            values.put(key, rawValue);
+        }
+
+        final Map<NamespacedKey, String> finalValues = Map.copyOf(values);
         return BlueprintResponse.success((itemStack, context) -> {
             final ItemMeta meta = itemStack.getItemMeta();
             if (meta == null) {
@@ -31,12 +101,28 @@ public final class CustomDataComponent implements ItemComponent {
 
             final PersistentDataContainer container = meta.getPersistentDataContainer();
             finalValues.forEach((key, rawValue) -> container.set(
-                    new NamespacedKey("item-blueprint", key),
+                    key,
                     PersistentDataType.STRING,
                     context.resolve(rawValue)
             ));
 
             itemStack.setItemMeta(meta);
         });
+    }
+
+    private @Nullable NamespacedKey parseKey(final @NotNull String rawKey) {
+        final String trimmed = rawKey.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+
+        try {
+            if (trimmed.indexOf(':') < 0) {
+                return new NamespacedKey(this.namespace, trimmed);
+            }
+            return NamespacedKey.fromString(trimmed);
+        } catch (final IllegalArgumentException exception) {
+            return null;
+        }
     }
 }

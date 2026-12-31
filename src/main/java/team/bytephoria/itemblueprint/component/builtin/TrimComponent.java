@@ -20,9 +20,17 @@ public final class TrimComponent implements ItemComponent {
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
+        if (ConfigNodes.isAbsent(configurationNode) || !configurationNode.isMap()) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_SHAPE,
+                    "",
+                    "The trim component must be a map with 'material' and 'pattern'."
+            );
+        }
+
         final BlueprintResponse<String> materialResponse = ConfigNodes.requiredString(configurationNode, "material");
         if (!materialResponse.isSuccess()) {
-            return materialResponse.propagate("material");
+            return materialResponse.propagate("");
         }
 
         final Registry<TrimMaterial> materialRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL);
@@ -33,7 +41,7 @@ public final class TrimComponent implements ItemComponent {
 
         final BlueprintResponse<String> patternResponse = ConfigNodes.requiredString(configurationNode, "pattern");
         if (!patternResponse.isSuccess()) {
-            return patternResponse.propagate("pattern");
+            return patternResponse.propagate("");
         }
 
         final Registry<TrimPattern> trimPatternRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_PATTERN);
