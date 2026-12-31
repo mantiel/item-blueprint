@@ -16,7 +16,17 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Applies enchantments from a list of {@code id} and optional {@code level} entries, bypassing
+ * level restrictions.
+ */
 public final class EnchantmentsComponent implements ItemComponent {
+
+    /**
+     * Creates a new EnchantmentsComponent.
+     */
+    public EnchantmentsComponent() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
@@ -31,11 +41,12 @@ public final class EnchantmentsComponent implements ItemComponent {
             );
         }
 
+        final Registry<Enchantment> enchantmentRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
         final List<CompiledEnchant> enchants = new ArrayList<>();
 
         int index = 0;
         for (final ConfigurationNode entry : configurationNode.childrenList()) {
-            final BlueprintResponse<CompiledEnchant> enchantResponse = this.compileEnchant(entry);
+            final BlueprintResponse<CompiledEnchant> enchantResponse = this.compileEnchant(entry, enchantmentRegistry);
             if (!enchantResponse.isSuccess()) {
                 return enchantResponse.propagate("[" + index + "]");
             }
@@ -56,7 +67,10 @@ public final class EnchantmentsComponent implements ItemComponent {
         });
     }
 
-    private @NotNull BlueprintResponse<CompiledEnchant> compileEnchant(final @NotNull ConfigurationNode entry) {
+    private @NotNull BlueprintResponse<CompiledEnchant> compileEnchant(
+            final @NotNull ConfigurationNode entry,
+            final @NotNull Registry<Enchantment> enchantmentRegistry
+    ) {
         if (!entry.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -70,7 +84,6 @@ public final class EnchantmentsComponent implements ItemComponent {
             return idResponse.propagate("");
         }
 
-        final Registry<Enchantment> enchantmentRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
         final Enchantment enchantment = ConfigNodes.registryValue(enchantmentRegistry, idResponse.value());
         if (enchantment == null) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "id", "Unknown enchantment '" + idResponse.value() + "'.");

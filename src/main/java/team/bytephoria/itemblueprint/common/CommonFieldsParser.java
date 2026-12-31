@@ -17,12 +17,23 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Parses common fields shared by all item blueprints: {@code amount}, {@code name}, {@code lore},
+ * {@code custom-model-data}, {@code glow}, {@code unbreakable} and {@code hide-flags}.
+ */
 public final class CommonFieldsParser {
 
     private CommonFieldsParser() {
         throw new UnsupportedOperationException("This class cannot be instantiated.");
     }
 
+    /**
+     * Compiles common fields of an item node into a component.
+     *
+     * @param node root item node
+     * @param textSerializer serializer used for name and lore
+     * @return the compiled component, or an error with a path relative to the item root
+     */
     public static @NotNull BlueprintResponse<CompiledComponent> compile(
             final @NotNull ConfigurationNode node,
             final @NotNull TextSerializer textSerializer

@@ -19,7 +19,16 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Applies banner patterns from a list of {@code pattern} and {@code color} entries.
+ */
 public final class BannerPatternsComponent implements ItemComponent {
+
+    /**
+     * Creates a new BannerPatternsComponent.
+     */
+    public BannerPatternsComponent() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {

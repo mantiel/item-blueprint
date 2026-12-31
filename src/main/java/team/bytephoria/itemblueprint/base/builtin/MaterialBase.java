@@ -10,7 +10,17 @@ import team.bytephoria.itemblueprint.base.CompiledBase;
 import team.bytephoria.itemblueprint.base.ItemBase;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
+/**
+ * Base that builds items from a Bukkit {@link org.bukkit.Material} named in the {@code material}
+ * field. Only item materials (not air or blocks without an item form) are accepted.
+ */
 public final class MaterialBase implements ItemBase {
+
+    /**
+     * Creates a new MaterialBase.
+     */
+    public MaterialBase() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledBase> compile(final @NotNull ConfigurationNode node) {

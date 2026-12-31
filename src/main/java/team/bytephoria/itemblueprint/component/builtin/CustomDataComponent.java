@@ -18,14 +18,26 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Stores scalar values as strings in the item's persistent data container. Keys without a
+ * namespace use the configured namespace; explicit {@code namespace:key} entries are supported.
+ */
 public final class CustomDataComponent implements ItemComponent {
 
     private final @NotNull String namespace;
 
+    /**
+     * Creates a component that stores keys in the default namespace.
+     */
     public CustomDataComponent() {
         this(ItemBlueprintOptions.DEFAULT_NAMESPACE);
     }
 
+    /**
+     * Creates a component that stores keys in the given namespace.
+     *
+     * @param namespace key namespace
+     */
     public CustomDataComponent(final @NotNull String namespace) {
         this.namespace = Objects.requireNonNull(namespace, "namespace");
         if (NamespacedKey.fromString(namespace + ":probe") == null) {

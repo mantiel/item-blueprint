@@ -24,7 +24,18 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+/**
+ * Base that builds player heads from a Bukkit {@link org.bukkit.inventory.meta.SkullMeta}
+ * profile. Requires {@code source} ({@code player}, {@code base64} or {@code texture-id}) and
+ * {@code value}; values may contain placeholders.
+ */
 public final class SkullBase implements ItemBase {
+
+    /**
+     * Creates a new SkullBase.
+     */
+    public SkullBase() { }
+
 
     private static final Pattern TEXTURE_ID_PATTERN = Pattern.compile("^[0-9a-fA-F]{64}$");
     private static final Pattern PLAYER_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{1,16}$");

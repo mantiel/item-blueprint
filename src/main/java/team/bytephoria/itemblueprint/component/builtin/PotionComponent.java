@@ -20,7 +20,17 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Configures potion items with an optional base {@code type}, {@code color} and custom
+ * {@code effects}.
+ */
 public final class PotionComponent implements ItemComponent {
+
+    /**
+     * Creates a new PotionComponent.
+     */
+    public PotionComponent() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
@@ -97,11 +107,12 @@ public final class PotionComponent implements ItemComponent {
             );
         }
 
+        final Registry<PotionEffectType> potionEffectRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.MOB_EFFECT);
         final List<CompiledEffect> effects = new ArrayList<>();
 
         int index = 0;
         for (final ConfigurationNode entry : effectsNode.childrenList()) {
-            final BlueprintResponse<CompiledEffect> effectResponse = this.compileEffect(entry);
+            final BlueprintResponse<CompiledEffect> effectResponse = this.compileEffect(entry, potionEffectRegistry);
             if (!effectResponse.isSuccess()) {
                 return effectResponse.propagate("[" + index + "]");
             }
@@ -113,7 +124,10 @@ public final class PotionComponent implements ItemComponent {
         return BlueprintResponse.success(List.copyOf(effects));
     }
 
-    private @NotNull BlueprintResponse<CompiledEffect> compileEffect(final @NotNull ConfigurationNode entry) {
+    private @NotNull BlueprintResponse<CompiledEffect> compileEffect(
+            final @NotNull ConfigurationNode entry,
+            final @NotNull Registry<PotionEffectType> potionEffectRegistry
+    ) {
         if (!entry.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -127,7 +141,6 @@ public final class PotionComponent implements ItemComponent {
             return typeResponse.propagate("");
         }
 
-        final Registry<PotionEffectType> potionEffectRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.MOB_EFFECT);
         final PotionEffectType effectType = ConfigNodes.registryValue(potionEffectRegistry, typeResponse.value());
         if (effectType == null) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "type", "Unknown potion effect '" + typeResponse.value() + "'.");

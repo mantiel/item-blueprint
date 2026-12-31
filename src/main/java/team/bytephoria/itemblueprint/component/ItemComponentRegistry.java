@@ -13,14 +13,33 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Maps component ids (matched case-insensitively) to {@link ItemComponent} implementations.
+ */
 public final class ItemComponentRegistry {
 
     private final @NotNull Map<String, ItemComponent> components = new ConcurrentHashMap<>();
 
+    /**
+     * Creates an empty registry.
+     */
+    public ItemComponentRegistry() { }
+
+    /**
+     * Removes all registered components.
+     */
     public void clear() {
         this.components.clear();
     }
 
+    /**
+     * Registers a component under the given id.
+     *
+     * @param id component id, case-insensitive
+     * @param component component implementation
+     * @throws IllegalArgumentException if the id is blank
+     * @throws IllegalStateException if the id is already registered
+     */
     public void register(final @NotNull String id, final @NotNull ItemComponent component) {
         final String key = normalize(id);
         if (key.isEmpty()) {
@@ -33,14 +52,30 @@ public final class ItemComponentRegistry {
         }
     }
 
+    /**
+     * Removes a component registration.
+     *
+     * @param id component id
+     */
     public void unregister(final @NotNull String id) {
         this.components.remove(normalize(id));
     }
 
+    /**
+     * Checks whether a component is registered under the given id.
+     *
+     * @param id component id
+     * @return {@code true} if registered
+     */
     public boolean isRegistered(final @NotNull String id) {
         return this.components.containsKey(normalize(id));
     }
 
+    /**
+     * Returns the registered component ids.
+     *
+     * @return an immutable snapshot of registered ids
+     */
     public @NotNull @Unmodifiable Set<String> registeredIds() {
         return Set.copyOf(this.components.keySet());
     }
@@ -49,6 +84,13 @@ public final class ItemComponentRegistry {
         return this.components.get(normalize(id));
     }
 
+    /**
+     * Compiles the component registered under the given id.
+     *
+     * @param id component id
+     * @param node component value node
+     * @return the compiled component or an error; unknown ids have an empty error path
+     */
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull String id, final @NotNull ConfigurationNode node) {
         final ItemComponent component = this.find(id);
         if (component == null) {

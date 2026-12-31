@@ -9,6 +9,10 @@ import team.bytephoria.itemblueprint.context.BlueprintContext;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * A compiled, immutable item blueprint. Building is cheap and thread-safe as long as the base and
+ * components produce independent item stacks.
+ */
 public final class ItemBlueprint {
 
     private final @NotNull CompiledBase base;
@@ -25,6 +29,12 @@ public final class ItemBlueprint {
         this.components = List.copyOf(Objects.requireNonNull(components, "components"));
     }
 
+    /**
+     * Builds a fresh item stack, resolving placeholders from the given context.
+     *
+     * @param context placeholder context, use {@link BlueprintContext#empty()} when not needed
+     * @return the built item stack
+     */
     public @NotNull ItemStack build(final @NotNull BlueprintContext context) {
         Objects.requireNonNull(context, "context");
 
@@ -38,6 +48,11 @@ public final class ItemBlueprint {
         return itemStack;
     }
 
+    /**
+     * Builds a fresh item stack with no placeholder values.
+     *
+     * @return the built item stack
+     */
     public @NotNull ItemStack build() {
         return this.build(BlueprintContext.empty());
     }

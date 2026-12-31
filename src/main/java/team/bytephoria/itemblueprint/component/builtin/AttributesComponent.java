@@ -22,14 +22,27 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+/**
+ * Applies attribute modifiers from a list of {@code attribute}, {@code amount},
+ * {@code operation} and optional {@code slot} entries. Generated modifier keys use the configured
+ * namespace.
+ */
 public final class AttributesComponent implements ItemComponent {
 
     private final @NotNull String namespace;
 
+    /**
+     * Creates a component that generates modifier keys in the default namespace.
+     */
     public AttributesComponent() {
         this(ItemBlueprintOptions.DEFAULT_NAMESPACE);
     }
 
+    /**
+     * Creates a component that generates modifier keys in the given namespace.
+     *
+     * @param namespace key namespace
+     */
     public AttributesComponent(final @NotNull String namespace) {
         this.namespace = Objects.requireNonNull(namespace, "namespace");
         if (NamespacedKey.fromString(namespace + ":probe") == null) {
@@ -50,11 +63,12 @@ public final class AttributesComponent implements ItemComponent {
             );
         }
 
+        final Registry<Attribute> attributeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ATTRIBUTE);
         final List<CompiledModifier> modifiers = new ArrayList<>();
 
         int index = 0;
         for (final ConfigurationNode entry : configurationNode.childrenList()) {
-            final BlueprintResponse<CompiledModifier> modifierResponse = this.compileModifier(entry, index);
+            final BlueprintResponse<CompiledModifier> modifierResponse = this.compileModifier(entry, index, attributeRegistry);
             if (!modifierResponse.isSuccess()) {
                 return modifierResponse.propagate("[" + index + "]");
             }
@@ -75,7 +89,11 @@ public final class AttributesComponent implements ItemComponent {
         });
     }
 
-    private @NotNull BlueprintResponse<CompiledModifier> compileModifier(final @NotNull ConfigurationNode entry, final int index) {
+    private @NotNull BlueprintResponse<CompiledModifier> compileModifier(
+            final @NotNull ConfigurationNode entry,
+            final int index,
+            final @NotNull Registry<Attribute> attributeRegistry
+    ) {
         if (!entry.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -89,7 +107,6 @@ public final class AttributesComponent implements ItemComponent {
             return attributeResponse.propagate("");
         }
 
-        final Registry<Attribute> attributeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ATTRIBUTE);
         final Attribute attribute = ConfigNodes.registryValue(attributeRegistry, attributeResponse.value());
         if (attribute == null) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "attribute", "Unknown attribute '" + attributeResponse.value() + "'.");

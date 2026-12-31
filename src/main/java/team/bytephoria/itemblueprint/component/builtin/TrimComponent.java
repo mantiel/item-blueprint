@@ -16,7 +16,16 @@ import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
+/**
+ * Applies an armor trim from required {@code material} and {@code pattern} fields.
+ */
 public final class TrimComponent implements ItemComponent {
+
+    /**
+     * Creates a new TrimComponent.
+     */
+    public TrimComponent() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {

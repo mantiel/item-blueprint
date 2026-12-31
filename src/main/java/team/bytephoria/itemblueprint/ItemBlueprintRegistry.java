@@ -29,6 +29,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * Entry point of the library: owns the registered item bases and components and compiles YAML
+ * nodes into reusable {@link ItemBlueprint}s.
+ */
 public final class ItemBlueprintRegistry {
 
     private static final Logger LOGGER = System.getLogger("item-blueprint");
@@ -42,11 +46,22 @@ public final class ItemBlueprintRegistry {
         this.registerDefaults();
     }
 
+    /**
+     * Creates a registry with the built-in bases and components and default options.
+     *
+     * @return a new registry
+     */
     @Contract(" -> new")
     public static @NotNull ItemBlueprintRegistry create() {
         return new ItemBlueprintRegistry(ItemBlueprintOptions.defaults());
     }
 
+    /**
+     * Creates a registry with the built-in bases and components and a custom text serializer.
+     *
+     * @param textSerializer serializer used for names and lore
+     * @return a new registry
+     */
     @Contract("_ -> new")
     public static @NotNull ItemBlueprintRegistry create(final @NotNull TextSerializer textSerializer) {
         return new ItemBlueprintRegistry(ItemBlueprintOptions.builder()
@@ -54,6 +69,12 @@ public final class ItemBlueprintRegistry {
                 .build());
     }
 
+    /**
+     * Creates a registry with the built-in bases and components and custom options.
+     *
+     * @param options registry options
+     * @return a new registry
+     */
     @Contract("_ -> new")
     public static @NotNull ItemBlueprintRegistry create(final @NotNull ItemBlueprintOptions options) {
         return new ItemBlueprintRegistry(options);
@@ -75,28 +96,56 @@ public final class ItemBlueprintRegistry {
         this.components.register("custom-data", new CustomDataComponent(namespace));
     }
 
+    /**
+     * Removes all registered bases and components.
+     */
     public void clear() {
         this.bases.clear();
         this.components.clear();
     }
 
+    /**
+     * Clears registrations and registers the built-in bases and components again, honoring the
+     * registry options.
+     */
     public void resetToDefaults() {
         this.clear();
         this.registerDefaults();
     }
 
+    /**
+     * Returns the options this registry was created with.
+     *
+     * @return the options
+     */
     public @NotNull ItemBlueprintOptions options() {
         return this.options;
     }
 
+    /**
+     * Returns the mutable item base registry.
+     *
+     * @return the base registry
+     */
     public @NotNull ItemBaseRegistry bases() {
         return this.bases;
     }
 
+    /**
+     * Returns the mutable item component registry.
+     *
+     * @return the component registry
+     */
     public @NotNull ItemComponentRegistry components() {
         return this.components;
     }
 
+    /**
+     * Compiles an item node. The returned blueprint is immutable and can be built repeatedly.
+     *
+     * @param itemNode root node of the item blueprint
+     * @return the compiled blueprint or a path-aware error
+     */
     public @NotNull BlueprintResponse<ItemBlueprint> compile(final @NotNull ConfigurationNode itemNode) {
         Objects.requireNonNull(itemNode, "itemNode");
 

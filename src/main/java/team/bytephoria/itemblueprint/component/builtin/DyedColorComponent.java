@@ -11,7 +11,16 @@ import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
+/**
+ * Sets the leather armor color from a hex string such as {@code #00FF00}.
+ */
 public final class DyedColorComponent implements ItemComponent {
+
+    /**
+     * Creates a new DyedColorComponent.
+     */
+    public DyedColorComponent() { }
+
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
