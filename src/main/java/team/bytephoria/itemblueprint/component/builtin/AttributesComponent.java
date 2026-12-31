@@ -7,6 +7,7 @@ import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -14,7 +15,9 @@ import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.ItemBlueprintOptions;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
@@ -77,15 +80,22 @@ public final class AttributesComponent implements ItemComponent {
             index++;
         }
 
-        final List<CompiledModifier> finalModifiers = List.copyOf(modifiers);
-        return BlueprintResponse.success((itemStack, context) -> {
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (meta == null) {
-                return;
-            }
+        if (modifiers.isEmpty()) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
 
-            finalModifiers.forEach(modifier -> meta.addAttributeModifier(modifier.attribute(), modifier.toBukkitModifier()));
-            itemStack.setItemMeta(meta);
+        final List<CompiledModifier> finalModifiers = List.copyOf(modifiers);
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                for (final CompiledModifier modifier : finalModifiers) {
+                    meta.addAttributeModifier(modifier.attribute(), modifier.modifier());
+                }
+            }
         });
     }
 
@@ -142,19 +152,12 @@ public final class AttributesComponent implements ItemComponent {
         }
 
         final NamespacedKey modifierKey = new NamespacedKey(this.namespace, "attribute-" + index);
-        return BlueprintResponse.success(new CompiledModifier(attribute, modifierKey, amount, operation, slotGroup));
+        final AttributeModifier modifier = new AttributeModifier(modifierKey, amount, operation, slotGroup);
+        return BlueprintResponse.success(new CompiledModifier(attribute, modifier));
     }
 
     private record CompiledModifier(
             @NotNull Attribute attribute,
-            @NotNull NamespacedKey key,
-            double amount,
-            @NotNull AttributeModifier.Operation operation,
-            @NotNull EquipmentSlotGroup slotGroup
-    ) {
-
-        @NotNull AttributeModifier toBukkitModifier() {
-            return new AttributeModifier(this.key, this.amount, this.operation, this.slotGroup);
-        }
-    }
+            @NotNull AttributeModifier modifier
+    ) { }
 }

@@ -1,6 +1,7 @@
 package team.bytephoria.itemblueprint.component.builtin;
 
 import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -11,7 +12,9 @@ import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.ItemBlueprintOptions;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.LinkedHashMap;
@@ -104,21 +107,25 @@ public final class CustomDataComponent implements ItemComponent {
             values.put(key, rawValue);
         }
 
+        if (values.isEmpty()) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
+
         final Map<NamespacedKey, String> finalValues = Map.copyOf(values);
-        return BlueprintResponse.success((itemStack, context) -> {
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (meta == null) {
-                return;
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                final PersistentDataContainer container = meta.getPersistentDataContainer();
+                finalValues.forEach((key, rawValue) -> container.set(
+                        key,
+                        PersistentDataType.STRING,
+                        context.resolve(rawValue)
+                ));
             }
-
-            final PersistentDataContainer container = meta.getPersistentDataContainer();
-            finalValues.forEach((key, rawValue) -> container.set(
-                    key,
-                    PersistentDataType.STRING,
-                    context.resolve(rawValue)
-            ));
-
-            itemStack.setItemMeta(meta);
         });
     }
 

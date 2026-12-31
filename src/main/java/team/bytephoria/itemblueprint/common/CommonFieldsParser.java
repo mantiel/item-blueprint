@@ -3,6 +3,7 @@ package team.bytephoria.itemblueprint.common;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -10,6 +11,7 @@ import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.text.TextSerializer;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
@@ -29,6 +31,10 @@ public final class CommonFieldsParser {
 
     /**
      * Compiles common fields of an item node into a component.
+     * <p>
+     * When no common field is configured the returned component is a no-op and does not touch the
+     * item meta. Static names and lore lines are serialized once at compile time; only lines that
+     * contain placeholders are resolved and serialized on each build.
      *
      * @param node root item node
      * @param textSerializer serializer used for name and lore
@@ -50,6 +56,7 @@ public final class CommonFieldsParser {
                     "Field 'amount' must be between 1 and 99 (got " + amount + ")."
             );
         }
+        final boolean setsAmount = amount != 1 || !ConfigNodes.isAbsent(node.node("amount"));
 
         final BlueprintResponse<String> nameResponse = ConfigNodes.stringField(node, "name", "");
         if (!nameResponse.isSuccess()) {
@@ -66,11 +73,26 @@ public final class CommonFieldsParser {
             return loreResponse.propagate("");
         }
         final List<String> rawLore = loreResponse.value();
-        final @Nullable List<Component> staticLore = rawLore.stream().noneMatch(BlueprintContext::hasPlaceholders)
-                ? rawLore.stream()
-                        .map(line -> withoutDefaultItalics(ConfigNodes.resolveText(line, BlueprintContext.empty(), textSerializer)))
-                        .toList()
-                : null;
+        final boolean hasLore = !rawLore.isEmpty();
+        final @Nullable Component[] staticLore;
+        final @Nullable String[] dynamicLore;
+        if (hasLore) {
+            staticLore = new Component[rawLore.size()];
+            dynamicLore = new String[rawLore.size()];
+            for (int index = 0; index < rawLore.size(); index++) {
+                final String line = rawLore.get(index);
+                if (BlueprintContext.hasPlaceholders(line)) {
+                    dynamicLore[index] = line;
+                } else {
+                    staticLore[index] = withoutDefaultItalics(
+                            ConfigNodes.resolveText(line, BlueprintContext.empty(), textSerializer)
+                    );
+                }
+            }
+        } else {
+            staticLore = null;
+            dynamicLore = null;
+        }
 
         Integer customModelData = null;
         if (!ConfigNodes.isAbsent(node.node("custom-model-data"))) {
@@ -87,6 +109,7 @@ public final class CommonFieldsParser {
         }
         final boolean glow = glowResponse.value();
 
+        final boolean hasUnbreakableField = !ConfigNodes.isAbsent(node.node("unbreakable"));
         final BlueprintResponse<Boolean> unbreakableResponse = ConfigNodes.booleanField(node, "unbreakable", false);
         if (!unbreakableResponse.isSuccess()) {
             return unbreakableResponse.propagate("");
@@ -98,42 +121,68 @@ public final class CommonFieldsParser {
             return hideFlagsResponse.propagate("");
         }
         final List<ItemFlag> hideFlags = hideFlagsResponse.value();
+        final boolean hasHideFlags = !hideFlags.isEmpty();
+        final ItemFlag[] hideFlagsArray = hasHideFlags ? hideFlags.toArray(new ItemFlag[0]) : null;
+
+        final boolean hasMetaFields = hasName
+                || hasLore
+                || customModelData != null
+                || glow
+                || hasUnbreakableField
+                || hasHideFlags;
+
+        if (!hasMetaFields) {
+            if (!setsAmount) {
+                return BlueprintResponse.success((itemStack, context) -> { });
+            }
+            return BlueprintResponse.success((itemStack, context) -> itemStack.setAmount(amount));
+        }
 
         final Integer finalCustomModelData = customModelData;
-        return BlueprintResponse.success((itemStack, context) -> {
-            itemStack.setAmount(amount);
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                if (setsAmount) {
+                    itemStack.setAmount(amount);
+                }
 
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (meta == null) {
-                return;
+                if (hasName) {
+                    meta.displayName(staticName != null
+                            ? staticName
+                            : withoutDefaultItalics(ConfigNodes.resolveText(rawName, context, textSerializer)));
+                }
+
+                if (hasLore) {
+                    final List<Component> lines = new ArrayList<>(rawLore.size());
+                    for (int index = 0; index < staticLore.length; index++) {
+                        final Component staticLine = staticLore[index];
+                        lines.add(staticLine != null
+                                ? staticLine
+                                : withoutDefaultItalics(ConfigNodes.resolveText(dynamicLore[index], context, textSerializer)));
+                    }
+                    meta.lore(lines);
+                }
+
+                if (finalCustomModelData != null) {
+                    meta.setCustomModelData(finalCustomModelData);
+                }
+
+                if (hasUnbreakableField) {
+                    meta.setUnbreakable(unbreakable);
+                }
+
+                if (hasHideFlags) {
+                    meta.addItemFlags(hideFlagsArray);
+                }
+
+                if (glow) {
+                    meta.setEnchantmentGlintOverride(true);
+                }
             }
-
-            if (hasName) {
-                meta.displayName(staticName != null
-                        ? staticName
-                        : withoutDefaultItalics(ConfigNodes.resolveText(rawName, context, textSerializer)));
-            }
-
-            if (!rawLore.isEmpty()) {
-                meta.lore(staticLore != null
-                        ? staticLore
-                        : rawLore.stream()
-                                .map(line -> withoutDefaultItalics(ConfigNodes.resolveText(line, context, textSerializer)))
-                                .toList());
-            }
-
-            if (finalCustomModelData != null) {
-                meta.setCustomModelData(finalCustomModelData);
-            }
-
-            meta.setUnbreakable(unbreakable);
-            hideFlags.forEach(meta::addItemFlags);
-
-            if (glow) {
-                meta.setEnchantmentGlintOverride(true);
-            }
-
-            itemStack.setItemMeta(meta);
         });
     }
 

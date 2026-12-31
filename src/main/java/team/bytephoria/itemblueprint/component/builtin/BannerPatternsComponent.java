@@ -6,6 +6,7 @@ import org.bukkit.DyeColor;
 import org.bukkit.Registry;
 import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
@@ -13,7 +14,9 @@ import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
@@ -43,11 +46,12 @@ public final class BannerPatternsComponent implements ItemComponent {
             );
         }
 
+        final Registry<PatternType> patternTypeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.BANNER_PATTERN);
         final List<Pattern> patterns = new ArrayList<>();
 
         int index = 0;
         for (final ConfigurationNode entry : configurationNode.childrenList()) {
-            final BlueprintResponse<Pattern> patternResponse = this.compilePattern(entry, index);
+            final BlueprintResponse<Pattern> patternResponse = this.compilePattern(entry, patternTypeRegistry);
             if (!patternResponse.isSuccess()) {
                 return patternResponse.propagate("[" + index + "]");
             }
@@ -56,19 +60,31 @@ public final class BannerPatternsComponent implements ItemComponent {
             index++;
         }
 
-        final List<Pattern> finalPatterns = List.copyOf(patterns);
-        return BlueprintResponse.success((itemStack, context) -> {
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (!(meta instanceof final BannerMeta bannerMeta)) {
-                return;
-            }
+        if (patterns.isEmpty()) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
 
-            finalPatterns.forEach(bannerMeta::addPattern);
-            itemStack.setItemMeta(bannerMeta);
+        final List<Pattern> finalPatterns = List.copyOf(patterns);
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                if (meta instanceof final BannerMeta bannerMeta) {
+                    for (final Pattern pattern : finalPatterns) {
+                        bannerMeta.addPattern(pattern);
+                    }
+                }
+            }
         });
     }
 
-    private @NotNull BlueprintResponse<Pattern> compilePattern(final @NotNull ConfigurationNode entry, final int index) {
+    private @NotNull BlueprintResponse<Pattern> compilePattern(
+            final @NotNull ConfigurationNode entry,
+            final @NotNull Registry<PatternType> patternTypeRegistry
+    ) {
         if (!entry.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -82,7 +98,6 @@ public final class BannerPatternsComponent implements ItemComponent {
             return patternIdResponse.propagate("");
         }
 
-        final Registry<PatternType> patternTypeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.BANNER_PATTERN);
         final PatternType patternType = ConfigNodes.registryValue(patternTypeRegistry, patternIdResponse.value());
         if (patternType == null) {
             return BlueprintResponse.error(

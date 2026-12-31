@@ -4,13 +4,16 @@ import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
@@ -55,15 +58,22 @@ public final class EnchantmentsComponent implements ItemComponent {
             index++;
         }
 
-        final List<CompiledEnchant> finalEnchants = List.copyOf(enchants);
-        return BlueprintResponse.success((itemStack, context) -> {
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (meta == null) {
-                return;
-            }
+        if (enchants.isEmpty()) {
+            return BlueprintResponse.success((itemStack, context) -> { });
+        }
 
-            finalEnchants.forEach(enchant -> meta.addEnchant(enchant.enchantment(), enchant.level(), true));
-            itemStack.setItemMeta(meta);
+        final List<CompiledEnchant> finalEnchants = List.copyOf(enchants);
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                for (final CompiledEnchant enchant : finalEnchants) {
+                    meta.addEnchant(enchant.enchantment(), enchant.level(), true);
+                }
+            }
         });
     }
 

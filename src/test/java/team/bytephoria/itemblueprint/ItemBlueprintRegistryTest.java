@@ -94,6 +94,87 @@ class ItemBlueprintRegistryTest {
     }
 
     @Test
+    void appliesAmountWithoutTouchingMeta() {
+        final ItemBlueprint blueprint = compile("""
+                material: STONE
+                amount: 7
+                """).orElseThrow();
+
+        final ItemStack itemStack = blueprint.build();
+        assertEquals(7, itemStack.getAmount());
+        assertEquals(Material.STONE, itemStack.getType());
+    }
+
+    @Test
+    void resolvesMixedStaticAndDynamicLoreLines() {
+        final ItemBlueprint blueprint = compile("""
+                material: STONE
+                lore:
+                  - Static line
+                  - "Hello {player}"
+                  - Static footer
+                """).orElseThrow();
+
+        final ItemStack first = blueprint.build(BlueprintContext.builder()
+                .placeholder("player", "Steve")
+                .build());
+        final ItemStack second = blueprint.build(BlueprintContext.builder()
+                .placeholder("player", "Alex")
+                .build());
+
+        final var firstLore = first.getItemMeta().lore();
+        final var secondLore = second.getItemMeta().lore();
+        assertNotNull(firstLore);
+        assertNotNull(secondLore);
+        assertEquals("Static line", PlainTextComponentSerializer.plainText().serialize(firstLore.get(0)));
+        assertEquals("Hello Steve", PlainTextComponentSerializer.plainText().serialize(firstLore.get(1)));
+        assertEquals("Static footer", PlainTextComponentSerializer.plainText().serialize(firstLore.get(2)));
+        assertEquals("Hello Alex", PlainTextComponentSerializer.plainText().serialize(secondLore.get(1)));
+    }
+
+    @Test
+    void flushesSharedMetaBeforeLegacyComponentsAndContinuesAfter() {
+        final ItemBlueprintRegistry registry = plainRegistry();
+        registry.components().register("legacy-lore", node -> BlueprintResponse.success((itemStack, context) -> {
+            final ItemMeta meta = itemStack.getItemMeta();
+            if (meta == null) {
+                return;
+            }
+            final var name = meta.displayName();
+            if (name != null) {
+                meta.lore(java.util.List.of(name));
+            }
+            itemStack.setItemMeta(meta);
+        }));
+
+        final ItemBlueprint blueprint = registry.compile(TestSupport.yaml("""
+                material: DIAMOND_SWORD
+                name: Order Test
+                lore:
+                  - Common lore
+                components:
+                  enchantments:
+                    - id: sharpness
+                      level: 1
+                  legacy-lore: {}
+                  attributes:
+                    - attribute: generic.attack_damage
+                      amount: 2
+                      operation: add_number
+                """)).orElseThrow();
+
+        final ItemMeta meta = blueprint.build().getItemMeta();
+        assertNotNull(meta);
+        assertEquals("Order Test", PlainTextComponentSerializer.plainText().serialize(meta.displayName()));
+        assertEquals(1, meta.lore().size());
+        assertEquals("Order Test", PlainTextComponentSerializer.plainText().serialize(meta.lore().get(0)));
+        final var enchantmentRegistry = io.papermc.paper.registry.RegistryAccess.registryAccess()
+                .getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT);
+        assertEquals(1, meta.getEnchantLevel(enchantmentRegistry.get(org.bukkit.NamespacedKey.minecraft("sharpness"))));
+        assertTrue(meta.hasAttributeModifiers());
+    }
+
+    @Test
     void resolvesPlaceholdersAtBuildTime() {
         final ItemBlueprint blueprint = compile("""
                 material: STONE

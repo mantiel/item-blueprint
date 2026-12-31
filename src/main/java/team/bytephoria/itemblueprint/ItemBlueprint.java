@@ -1,11 +1,14 @@
 package team.bytephoria.itemblueprint;
 
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import team.bytephoria.itemblueprint.base.CompiledBase;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.context.BlueprintContext;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -16,8 +19,7 @@ import java.util.Objects;
 public final class ItemBlueprint {
 
     private final @NotNull CompiledBase base;
-    private final @NotNull CompiledComponent commonFields;
-    private final @NotNull List<CompiledComponent> components;
+    private final @NotNull List<CompiledComponent> stages;
 
     ItemBlueprint(
             final @NotNull CompiledBase base,
@@ -25,12 +27,21 @@ public final class ItemBlueprint {
             final @NotNull List<CompiledComponent> components
     ) {
         this.base = Objects.requireNonNull(base, "base");
-        this.commonFields = Objects.requireNonNull(commonFields, "commonFields");
-        this.components = List.copyOf(Objects.requireNonNull(components, "components"));
+        Objects.requireNonNull(commonFields, "commonFields");
+        Objects.requireNonNull(components, "components");
+
+        final List<CompiledComponent> allStages = new ArrayList<>(components.size() + 1);
+        allStages.add(commonFields);
+        allStages.addAll(components);
+        this.stages = List.copyOf(allStages);
     }
 
     /**
      * Builds a fresh item stack, resolving placeholders from the given context.
+     * <p>
+     * Consecutive {@link CompiledMetaComponent} stages share a single item meta copy, which is
+     * written back with one {@code setItemMeta} call. Legacy {@link CompiledComponent} stages flush
+     * any pending meta before running so application order is preserved.
      *
      * @param context placeholder context, use {@link BlueprintContext#empty()} when not needed
      * @return the built item stack
@@ -40,9 +51,32 @@ public final class ItemBlueprint {
 
         final ItemStack itemStack = this.base.build(context);
 
-        this.commonFields.apply(itemStack, context);
-        for (final CompiledComponent component : this.components) {
-            component.apply(itemStack, context);
+        ItemMeta sharedMeta = null;
+        boolean metaDirty = false;
+
+        for (final CompiledComponent stage : this.stages) {
+            if (stage instanceof final CompiledMetaComponent metaStage) {
+                if (sharedMeta == null) {
+                    sharedMeta = itemStack.getItemMeta();
+                    if (sharedMeta == null) {
+                        continue;
+                    }
+                }
+                metaStage.applyMeta(itemStack, sharedMeta, context);
+                metaDirty = true;
+                continue;
+            }
+
+            if (metaDirty) {
+                itemStack.setItemMeta(sharedMeta);
+                sharedMeta = null;
+                metaDirty = false;
+            }
+            stage.apply(itemStack, context);
+        }
+
+        if (metaDirty) {
+            itemStack.setItemMeta(sharedMeta);
         }
 
         return itemStack;

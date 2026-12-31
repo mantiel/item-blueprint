@@ -3,6 +3,7 @@ package team.bytephoria.itemblueprint.component.builtin;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Registry;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.trim.ArmorTrim;
@@ -13,7 +14,9 @@ import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
+import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 /**
@@ -59,14 +62,18 @@ public final class TrimComponent implements ItemComponent {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "pattern", "Unknown trim pattern '" + patternResponse.value() + "'.");
         }
 
-        return BlueprintResponse.success((itemStack, context) -> {
-            final ItemMeta meta = itemStack.getItemMeta();
-            if (!(meta instanceof final ArmorMeta armorMeta)) {
-                return;
+        final ArmorTrim trim = new ArmorTrim(trimMaterial, trimPattern);
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(
+                    final @NotNull ItemStack itemStack,
+                    final @NotNull ItemMeta meta,
+                    final @NotNull BlueprintContext context
+            ) {
+                if (meta instanceof final ArmorMeta armorMeta) {
+                    armorMeta.setTrim(trim);
+                }
             }
-
-            armorMeta.setTrim(new ArmorTrim(trimMaterial, trimPattern));
-            itemStack.setItemMeta(armorMeta);
         });
     }
 }
