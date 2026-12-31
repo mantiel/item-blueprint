@@ -297,7 +297,28 @@ time.
 - Components that do not match the item's metadata type silently do nothing (for example a
   `trim` on a non-armor item, a `potion` on a non-potion item, or `banner-patterns` on a non-banner
   item). Parsing and validation of their configuration still happen at compile time.
-- Missing (`null`/absent) component values are treated as empty components and do nothing.
+- Missing (`null`/absent) component values and empty component lists are no-ops and do not touch
+  item metadata.
+- Common fields only modify fields that are present in the config; custom bases should return a
+  clean `ItemStack`.
+
+### Performance notes
+
+- Compilation is the cold path (config load/`/reload`); `ItemBlueprint.build(...)` is the hot path.
+  Static names, static lore lines and immutable Bukkit values (`AttributeModifier`, `ArmorTrim`,
+  `PotionEffect`, `Pattern`, `Color`) are prepared at compile time.
+- Built-in components and common fields implement `CompiledMetaComponent`, so consecutive meta
+  changes share a single `getItemMeta`/`setItemMeta` cycle per build. A custom legacy
+  `CompiledComponent` flushes pending meta before running, preserving application order.
+- Blueprints with no common fields and no components never clone item meta.
+- Mixed lore lines with placeholders only re-serialize the dynamic lines on each build; static
+  lines reuse their compiled components.
+- Static skull profiles precompute their deterministic UUID and texture property at compile time.
+  Dynamic `base64`/`texture-id` skull values use a bounded (128 entries per source) per-base LRU
+  cache of immutable profile data. Online `player` profiles are always resolved live.
+- For repeated dynamic text (for example menu text with placeholders), wrap any serializer with
+  `new CachingTextSerializer(delegate, 256)` and reuse the same instance across builds. It is an
+  opt-in decorator: it adds memory and lookup overhead, so avoid it for unique text.
 
 ---
 
@@ -369,8 +390,11 @@ public final class LoreFooterComponent implements ItemComponent {
             return text.propagate("");
         }
         final String raw = text.value();
-        return BlueprintResponse.success((itemStack, context) -> {
-            // mutate item meta here
+        return BlueprintResponse.success(new CompiledMetaComponent() {
+            @Override
+            public void applyMeta(final ItemStack itemStack, final ItemMeta meta, final BlueprintContext context) {
+                // mutate meta here; it is written back once after consecutive meta components
+            }
         });
     }
 }
@@ -379,6 +403,8 @@ registry.components().register("lore-footer", new LoreFooterComponent());
 ```
 
 Return paths relative to the component value; the registry prefixes `components.<id>`.
+Implementing `CompiledMetaComponent` lets your component share the meta cycle with built-ins;
+plain `CompiledComponent` lambdas still work and simply flush pending meta before running.
 
 ### Custom base
 
@@ -392,6 +418,8 @@ registry.bases().register("custom", node -> {
 
 `TextSerializer` is a functional interface: `Component serialize(String raw)`. Pass it to
 `ItemBlueprintRegistry.create(serializer)` or `ItemBlueprintOptions.builder().textSerializer(...)`.
+Wrap it in `new CachingTextSerializer(serializer, maxEntries)` when repeated dynamic texts justify
+a bounded LRU cache.
 
 Registering an id that is already taken throws `IllegalStateException`; blank ids throw
 `IllegalArgumentException`. Use `unregister(id)` before re-registering, or register a new registry.
