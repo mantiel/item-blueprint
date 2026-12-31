@@ -7,6 +7,7 @@ import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.BuiltinBase;
+import team.bytephoria.itemblueprint.BuiltinPreset;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.Locale;
@@ -107,8 +108,8 @@ public final class ItemBaseRegistry {
                         BlueprintResult.UNKNOWN_TYPE,
                         "type",
                         "Unknown item base '" + type + "'. Built-in base '" + builtin.id()
-                                + "' is not registered; enable it with BuiltinBase." + builtin.name()
-                                + " or a BuiltinPreset."
+                                + "' is not registered; enable it with "
+                                + BuiltinPreset.baseEnableHint(builtin) + "."
                 );
             }
             return BlueprintResponse.error(BlueprintResult.UNKNOWN_TYPE, "type", "Unknown item base '" + type + "'.");

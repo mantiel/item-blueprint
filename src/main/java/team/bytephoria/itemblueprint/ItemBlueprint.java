@@ -63,15 +63,18 @@ public final class ItemBlueprint {
                         continue;
                     }
                 }
+
                 if (metaStage.applyMeta(itemStack, sharedMeta, context)) {
                     metaDirty = true;
                 }
+
                 continue;
             }
 
             if (metaDirty) {
                 itemStack.setItemMeta(sharedMeta);
             }
+
             sharedMeta = null;
             metaDirty = false;
             stage.apply(itemStack, context);

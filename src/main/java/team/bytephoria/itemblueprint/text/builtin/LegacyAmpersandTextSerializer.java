@@ -40,6 +40,7 @@ public final class LegacyAmpersandTextSerializer implements TextSerializer {
             // so disable the hex character explicitly when hex colors are opted out.
             builder.hexCharacter('\0');
         }
+
         this.delegate = builder.build();
         this.hexColors = hexColors;
     }

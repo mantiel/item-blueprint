@@ -6,11 +6,11 @@ import org.bukkit.Material;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
-import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.text.TextSerializers;
@@ -223,9 +223,9 @@ class ItemBlueprintRegistryTest {
         registry.components().register("never-applies", node -> BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
             public boolean applyMeta(
-                    final ItemStack itemStack,
-                    final ItemMeta meta,
-                    final BlueprintContext context
+                    final @NonNull ItemStack itemStack,
+                    final @NonNull ItemMeta meta,
+                    final @NonNull BlueprintContext context
             ) {
                 return false;
             }

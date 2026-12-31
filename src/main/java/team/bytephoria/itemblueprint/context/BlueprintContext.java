@@ -55,11 +55,13 @@ public final class BlueprintContext {
             if (!isValidKey(key)) {
                 continue;
             }
+
             final String value = Objects.requireNonNull(entry.getValue(), "value");
             int slot = spread(key.hashCode()) & this.mask;
             while (this.keys[slot] != null) {
                 slot = (slot + 1) & this.mask;
             }
+
             this.keys[slot] = key;
             this.values[slot] = value;
         }
@@ -136,6 +138,7 @@ public final class BlueprintContext {
         if (key.isEmpty()) {
             return false;
         }
+
         for (int index = 0; index < key.length(); index++) {
             final char current = key.charAt(index);
             if ((current < 'a' || current > 'z')
@@ -145,6 +148,7 @@ public final class BlueprintContext {
                 return false;
             }
         }
+
         return true;
     }
 
@@ -198,6 +202,7 @@ public final class BlueprintContext {
                 if (output == null) {
                     output = new StringBuilder(length + 32);
                 }
+
                 output.append(raw, copied, open).append(value);
                 copied = end + 1;
             }
@@ -215,6 +220,7 @@ public final class BlueprintContext {
                 return this.values[slot];
             }
         }
+
         return null;
     }
 
@@ -266,6 +272,7 @@ public final class BlueprintContext {
             for (int index = 0; index + 1 < placeholders.length; index += 2) {
                 this.placeholder(placeholders[index], placeholders[index + 1]);
             }
+
             return this;
         }
 

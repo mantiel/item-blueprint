@@ -29,26 +29,37 @@ public enum BuiltinComponent {
 
     /** Applies item or stored-book enchantments. */
     ENCHANTMENTS("enchantments", options -> new EnchantmentsComponent()),
+
     /** Applies attribute modifiers with generated or explicit ids. */
     ATTRIBUTES("attributes", options -> new AttributesComponent(options.namespace())),
+
     /** Applies armor trims. */
     TRIM("trim", options -> new TrimComponent()),
+
     /** Applies a hex color to leather armor. */
     DYED_COLOR("dyed-color", options -> new DyedColorComponent()),
+
     /** Applies banner patterns. */
     BANNER_PATTERNS("banner-patterns", options -> new BannerPatternsComponent()),
+
     /** Applies base potion type, color and custom effects. */
     POTION("potion", options -> new PotionComponent()),
+
     /** Stores scalar string values in the persistent data container. */
     CUSTOM_DATA("custom-data", options -> new CustomDataComponent(options.namespace())),
+
     /** Configures written book title, author, pages and generation. */
     BOOK("book", options -> new BookComponent(options.textSerializer())),
+
     /** Configures firework rocket power and effects. */
     FIREWORK("firework", options -> new FireworkComponent()),
+
     /** Configures a firework star effect. */
     FIREWORK_EFFECT("firework-effect", options -> new FireworkEffectComponent()),
+
     /** Configures the food data component. */
     FOOD("food", options -> new FoodComponent()),
+
     /** Configures the tool data component. */
     TOOL("tool", options -> new ToolComponent());
 
@@ -136,12 +147,14 @@ public enum BuiltinComponent {
         if (id == null) {
             return null;
         }
+
         final String normalized = id.trim().toLowerCase(Locale.ROOT);
         for (final BuiltinComponent value : values()) {
             if (value.id.equals(normalized)) {
                 return value;
             }
         }
+
         return null;
     }
 }

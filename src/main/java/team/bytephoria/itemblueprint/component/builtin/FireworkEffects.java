@@ -31,6 +31,7 @@ final class FireworkEffects {
         if (!shapeResponse.isSuccess()) {
             return shapeResponse.propagate("");
         }
+
         final FireworkEffect.Type shape = ConfigNodes.kebabToEnum(shapeResponse.value(), FireworkEffect.Type.class);
         if (shape == null) {
             return BlueprintResponse.error(
@@ -67,6 +68,7 @@ final class FireworkEffects {
                 .trail(trailResponse.value())
                 .flicker(flickerResponse.value())
                 .build();
+
         return BlueprintResponse.success(effect);
     }
 
@@ -84,8 +86,10 @@ final class FireworkEffects {
                         "Firework effect requires at least one color in '" + field + "'."
                 );
             }
+
             return BlueprintResponse.success(List.of());
         }
+
         if (!colorsNode.isList()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -104,6 +108,7 @@ final class FireworkEffects {
                         "Color must be a hex string."
                 );
             }
+
             final String rawColor = colorNode.getString("");
             final Color color = ConfigNodes.parseHexColor(rawColor);
             if (color == null) {
@@ -113,6 +118,7 @@ final class FireworkEffects {
                         "'" + rawColor + "' is not a valid hex color."
                 );
             }
+
             colors.add(color);
             index++;
         }
@@ -124,6 +130,7 @@ final class FireworkEffects {
                     "Firework effect requires at least one color in '" + field + "'."
             );
         }
+
         return BlueprintResponse.success(List.copyOf(colors));
     }
 }

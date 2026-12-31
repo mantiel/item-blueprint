@@ -45,8 +45,8 @@ public final class ItemComponentRegistry {
         if (key.isEmpty()) {
             throw new IllegalArgumentException("Item component id must not be blank.");
         }
-        Objects.requireNonNull(component, "component");
 
+        Objects.requireNonNull(component, "component");
         if (this.components.putIfAbsent(key, component) != null) {
             throw new IllegalStateException("Item component '" + key + "' is already registered.");
         }

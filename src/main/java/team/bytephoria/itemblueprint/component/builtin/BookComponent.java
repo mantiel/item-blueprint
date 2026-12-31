@@ -1,9 +1,7 @@
 package team.bytephoria.itemblueprint.component.builtin;
 
 import net.kyori.adventure.text.Component;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -51,6 +49,7 @@ public final class BookComponent implements ItemComponent {
         if (ConfigNodes.isAbsent(configurationNode)) {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
+
         if (!configurationNode.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -63,6 +62,7 @@ public final class BookComponent implements ItemComponent {
         if (!titleResponse.isSuccess()) {
             return titleResponse.propagate("");
         }
+
         final String rawTitle = titleResponse.value();
         final boolean hasTitle = !rawTitle.isBlank();
         final @Nullable PreparedText title = hasTitle ? this.prepareText(rawTitle) : null;
@@ -71,6 +71,7 @@ public final class BookComponent implements ItemComponent {
         if (!authorResponse.isSuccess()) {
             return authorResponse.propagate("");
         }
+
         final String rawAuthor = authorResponse.value();
         final boolean hasAuthor = !rawAuthor.isBlank();
         final @Nullable PreparedText author = hasAuthor ? this.prepareText(rawAuthor) : null;
@@ -80,6 +81,7 @@ public final class BookComponent implements ItemComponent {
         if (!pagesResponse.isSuccess()) {
             return pagesResponse.propagate("");
         }
+
         final List<String> rawPages = pagesResponse.value();
         final List<PreparedText> pages = new ArrayList<>(rawPages.size());
         for (final String rawPage : rawPages) {
@@ -92,6 +94,7 @@ public final class BookComponent implements ItemComponent {
             if (!generationResponse.isSuccess()) {
                 return generationResponse.propagate("");
             }
+
             generation = ConfigNodes.kebabToEnum(generationResponse.value(), BookMeta.Generation.class);
             if (generation == null) {
                 return BlueprintResponse.error(
@@ -109,35 +112,33 @@ public final class BookComponent implements ItemComponent {
 
         final BookMeta.Generation finalGeneration = generation;
         final List<PreparedText> finalPages = List.copyOf(pages);
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                if (!(meta instanceof final BookMeta bookMeta)) {
-                    return false;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            if (!(meta instanceof final BookMeta bookMeta)) {
+                return false;
+            }
+
+            if (title != null) {
+                bookMeta.title(title.resolve(context, textSerializer));
+            }
+
+            if (author != null) {
+                bookMeta.author(author.resolve(context, textSerializer));
+            }
+
+            if (hasPagesField) {
+                final List<Component> lines = new ArrayList<>(finalPages.size());
+                for (final PreparedText page : finalPages) {
+                    lines.add(page.resolve(context, textSerializer));
                 }
 
-                if (title != null) {
-                    bookMeta.title(title.resolve(context, textSerializer));
-                }
-                if (author != null) {
-                    bookMeta.author(author.resolve(context, textSerializer));
-                }
-                if (hasPagesField) {
-                    final List<Component> lines = new ArrayList<>(finalPages.size());
-                    for (final PreparedText page : finalPages) {
-                        lines.add(page.resolve(context, textSerializer));
-                    }
-                    bookMeta.pages(lines);
-                }
-                if (hasGeneration && finalGeneration != null) {
-                    bookMeta.setGeneration(finalGeneration);
-                }
-                return true;
+                bookMeta.pages(lines);
             }
+
+            if (hasGeneration) {
+                bookMeta.setGeneration(finalGeneration);
+            }
+
+            return true;
         });
     }
 
@@ -145,6 +146,7 @@ public final class BookComponent implements ItemComponent {
         if (BlueprintContext.hasPlaceholders(raw)) {
             return new PreparedText(null, raw);
         }
+
         return new PreparedText(this.textSerializer.serialize(raw), null);
     }
 
@@ -155,6 +157,7 @@ public final class BookComponent implements ItemComponent {
         if (ConfigNodes.isAbsent(node)) {
             return BlueprintResponse.success(List.of());
         }
+
         if (!node.isList()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -173,6 +176,7 @@ public final class BookComponent implements ItemComponent {
                         "Book page must be a string."
                 );
             }
+
             final String value = child.getString();
             if (value == null) {
                 return BlueprintResponse.error(
@@ -181,6 +185,7 @@ public final class BookComponent implements ItemComponent {
                         "Book page must be a string."
                 );
             }
+
             values.add(value);
             index++;
         }
@@ -193,10 +198,7 @@ public final class BookComponent implements ItemComponent {
     ) {
 
         @NotNull Component resolve(final @NotNull BlueprintContext context, final @NotNull TextSerializer serializer) {
-            if (this.staticComponent != null) {
-                return this.staticComponent;
-            }
-            return serializer.serialize(context.resolve(this.dynamicRaw != null ? this.dynamicRaw : ""));
+            return Objects.requireNonNullElseGet(this.staticComponent, () -> serializer.serialize(context.resolve(this.dynamicRaw != null ? this.dynamicRaw : "")));
         }
     }
 }

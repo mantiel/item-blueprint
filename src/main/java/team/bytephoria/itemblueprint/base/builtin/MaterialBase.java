@@ -34,9 +34,11 @@ public final class MaterialBase implements ItemBase {
         if (material == null) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "material", "Unknown material '" + rawMaterial + "'.");
         }
+
         if (!material.isItem()) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "material", "Material '" + rawMaterial + "' is not an item.");
         }
+
         if (material.isAir()) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "material", "Material '" + rawMaterial + "' cannot be used as an item base.");
         }

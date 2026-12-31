@@ -3,9 +3,7 @@ package team.bytephoria.itemblueprint.component.builtin;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Registry;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
 import org.bukkit.inventory.meta.trim.TrimPattern;
@@ -16,7 +14,6 @@ import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 /**
@@ -28,7 +25,6 @@ public final class TrimComponent implements ItemComponent {
      * Creates a new TrimComponent.
      */
     public TrimComponent() { }
-
 
     @Override
     public @NotNull BlueprintResponse<CompiledComponent> compile(final @NotNull ConfigurationNode configurationNode) {
@@ -63,19 +59,13 @@ public final class TrimComponent implements ItemComponent {
         }
 
         final ArmorTrim trim = new ArmorTrim(trimMaterial, trimPattern);
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                if (meta instanceof final ArmorMeta armorMeta) {
-                    armorMeta.setTrim(trim);
-                    return true;
-                }
-                return false;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            if (meta instanceof final ArmorMeta armorMeta) {
+                armorMeta.setTrim(trim);
+                return true;
             }
+
+            return false;
         });
     }
 }

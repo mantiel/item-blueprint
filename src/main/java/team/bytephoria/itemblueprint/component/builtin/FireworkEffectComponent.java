@@ -1,9 +1,7 @@
 package team.bytephoria.itemblueprint.component.builtin;
 
 import org.bukkit.FireworkEffect;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkEffectMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
@@ -11,7 +9,6 @@ import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 /**
@@ -33,6 +30,7 @@ public final class FireworkEffectComponent implements ItemComponent {
         if (ConfigNodes.isAbsent(configurationNode)) {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
+
         if (!configurationNode.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -47,19 +45,13 @@ public final class FireworkEffectComponent implements ItemComponent {
         }
 
         final FireworkEffect effect = effectResponse.value();
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                if (meta instanceof final FireworkEffectMeta effectMeta) {
-                    effectMeta.setEffect(effect);
-                    return true;
-                }
-                return false;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            if (meta instanceof final FireworkEffectMeta effectMeta) {
+                effectMeta.setEffect(effect);
+                return true;
             }
+
+            return false;
         });
     }
 }

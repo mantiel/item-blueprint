@@ -20,6 +20,7 @@ import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Parses common fields shared by all item blueprints: {@code amount}, {@code name},
@@ -29,8 +30,38 @@ import java.util.List;
  */
 public final class CommonFieldsParser {
 
+    /** Names of all common top-level fields recognized by this parser. */
+    private static final @NotNull Set<String> FIELD_NAMES = Set.of(
+            "amount",
+            "name",
+            "item-name",
+            "lore",
+            "custom-model-data",
+            "glow",
+            "unbreakable",
+            "hide-flags",
+            "hide-tooltip",
+            "fire-resistant",
+            "max-stack-size",
+            "rarity",
+            "damage",
+            "max-damage"
+    );
+
     private CommonFieldsParser() {
         throw new UnsupportedOperationException("This class cannot be instantiated.");
+    }
+
+    /**
+     * Returns the names of all common top-level fields recognized by this parser.
+     * <p>
+     * The returned set does not include structural keys such as {@code type} or {@code components},
+     * nor base-specific keys.
+     *
+     * @return immutable set of common field names
+     */
+    public static @NotNull Set<String> fieldNames() {
+        return FIELD_NAMES;
     }
 
     /**

@@ -4,8 +4,6 @@ import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Color;
 import org.bukkit.Registry;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -17,7 +15,6 @@ import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
@@ -51,6 +48,7 @@ public final class PotionComponent implements ItemComponent {
             if (!typeResponse.isSuccess()) {
                 return typeResponse.propagate("");
             }
+
             potionType = ConfigNodes.kebabToEnum(typeResponse.value(), PotionType.class);
             if (potionType == null) {
                 return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "type", "Unknown potion type '" + typeResponse.value() + "'.");
@@ -63,6 +61,7 @@ public final class PotionComponent implements ItemComponent {
             if (!colorResponse.isSuccess()) {
                 return colorResponse.propagate("");
             }
+
             color = ConfigNodes.parseHexColor(colorResponse.value());
             if (color == null) {
                 return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "color", "'" + colorResponse.value() + "' is not a valid hex color.");
@@ -81,28 +80,24 @@ public final class PotionComponent implements ItemComponent {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
 
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                if (!(meta instanceof final PotionMeta potionMeta)) {
-                    return false;
-                }
-
-                if (finalType != null) {
-                    potionMeta.setBasePotionType(finalType);
-                }
-                if (finalColor != null) {
-                    potionMeta.setColor(finalColor);
-                }
-                for (final CompiledEffect effect : finalEffects) {
-                    potionMeta.addCustomEffect(effect.effect(), true);
-                }
-                return true;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            if (!(meta instanceof final PotionMeta potionMeta)) {
+                return false;
             }
+
+            if (finalType != null) {
+                potionMeta.setBasePotionType(finalType);
+            }
+
+            if (finalColor != null) {
+                potionMeta.setColor(finalColor);
+            }
+
+            for (final CompiledEffect effect : finalEffects) {
+                potionMeta.addCustomEffect(effect.effect(), true);
+            }
+
+            return true;
         });
     }
 
@@ -174,6 +169,7 @@ public final class PotionComponent implements ItemComponent {
         if (!amplifierResponse.isSuccess()) {
             return amplifierResponse.propagate("");
         }
+
         final int amplifier = amplifierResponse.value();
         if (amplifier < 0 || amplifier > 255) {
             return BlueprintResponse.error(
@@ -186,5 +182,5 @@ public final class PotionComponent implements ItemComponent {
         return BlueprintResponse.success(new CompiledEffect(new PotionEffect(effectType, duration, amplifier)));
     }
 
-    private record CompiledEffect(@NotNull PotionEffect effect) { }
+    private record CompiledEffect(@NotNull PotionEffect effect) {}
 }

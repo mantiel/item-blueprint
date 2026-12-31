@@ -7,8 +7,6 @@ import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.inventory.EquipmentSlotGroup;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -18,15 +16,9 @@ import team.bytephoria.itemblueprint.ItemBlueprintOptions;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Applies attribute modifiers from a list of {@code attribute}, {@code amount},
@@ -62,6 +54,7 @@ public final class AttributesComponent implements ItemComponent {
         if (ConfigNodes.isAbsent(configurationNode)) {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
+
         if (!configurationNode.isList()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -90,18 +83,12 @@ public final class AttributesComponent implements ItemComponent {
         }
 
         final List<CompiledModifier> finalModifiers = List.copyOf(modifiers);
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                for (final CompiledModifier modifier : finalModifiers) {
-                    meta.addAttributeModifier(modifier.attribute(), modifier.modifier());
-                }
-                return true;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            for (final CompiledModifier modifier : finalModifiers) {
+                meta.addAttributeModifier(modifier.attribute(), modifier.modifier());
             }
+
+            return true;
         });
     }
 
@@ -133,6 +120,7 @@ public final class AttributesComponent implements ItemComponent {
         if (!amountResponse.isSuccess()) {
             return amountResponse.propagate("");
         }
+
         final double amount = amountResponse.value();
         if (!Double.isFinite(amount)) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "amount", "Field 'amount' must be a finite number.");
@@ -152,6 +140,7 @@ public final class AttributesComponent implements ItemComponent {
         if (!slotResponse.isSuccess()) {
             return slotResponse.propagate("");
         }
+
         final String rawSlot = slotResponse.value();
         final EquipmentSlotGroup slotGroup = EquipmentSlotGroup.getByName(rawSlot.trim().toLowerCase(Locale.ROOT));
         if (slotGroup == null) {
@@ -164,6 +153,7 @@ public final class AttributesComponent implements ItemComponent {
             if (!idResponse.isSuccess()) {
                 return idResponse.propagate("");
             }
+
             modifierKey = this.parseModifierKey(idResponse.value());
             if (modifierKey == null) {
                 return BlueprintResponse.error(
@@ -198,6 +188,7 @@ public final class AttributesComponent implements ItemComponent {
             if (trimmed.indexOf(':') < 0) {
                 return new NamespacedKey(this.namespace, trimmed);
             }
+
             return NamespacedKey.fromString(trimmed);
         } catch (final IllegalArgumentException exception) {
             return null;
@@ -207,5 +198,5 @@ public final class AttributesComponent implements ItemComponent {
     private record CompiledModifier(
             @NotNull Attribute attribute,
             @NotNull AttributeModifier modifier
-    ) { }
+    ) {}
 }

@@ -19,6 +19,7 @@ public enum BuiltinBase {
 
     /** Builds items from a Bukkit material name. */
     MATERIAL("material", MaterialBase::new),
+
     /** Builds player heads from a player name, base64 payload or texture id. */
     SKULL("skull", SkullBase::new);
 

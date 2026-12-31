@@ -121,18 +121,19 @@ class ExtendedFeaturesTest {
     }
 
     @Test
-    void extendedPresetAddsOptionalComponents() {
+    void extendedPresetIncludesBasicAndOptionalComponents() {
         final ItemBlueprintRegistry registry = ItemBlueprintRegistry.builder()
-                .preset(BuiltinPreset.BASIC, BuiltinPreset.EXTENDED)
+                .preset(BuiltinPreset.EXTENDED)
                 .textSerializer(TextSerializers.plain())
                 .build();
 
+        assertEquals(Set.of("material", "skull"), registry.bases().registeredIds());
+        assertTrue(registry.components().isRegistered("enchantments"));
         assertTrue(registry.components().isRegistered("book"));
         assertTrue(registry.components().isRegistered("firework"));
         assertTrue(registry.components().isRegistered("firework-effect"));
         assertTrue(registry.components().isRegistered("food"));
         assertTrue(registry.components().isRegistered("tool"));
-        assertTrue(registry.components().isRegistered("enchantments"));
     }
 
     @Test
@@ -203,14 +204,41 @@ class ExtendedFeaturesTest {
     }
 
     @Test
-    void builderRejectsDuplicateCustomAndBuiltinIds() {
-        assertThrows(IllegalStateException.class, () -> ItemBlueprintRegistry.builder()
+    void builderCustomRegistrationsOverrideSelectedBuiltins() {
+        final AtomicBoolean customBaseUsed = new AtomicBoolean();
+        final AtomicBoolean customComponentUsed = new AtomicBoolean();
+
+        final ItemBlueprintRegistry registry = ItemBlueprintRegistry.builder()
                 .preset(BuiltinPreset.BASIC)
-                .component("enchantments", node -> BlueprintResponse.success((itemStack, context) -> { }))
+                .base("material", node -> {
+                    customBaseUsed.set(true);
+                    return BlueprintResponse.success(context -> new ItemStack(Material.DIRT));
+                })
+                .component("enchantments", node -> {
+                    customComponentUsed.set(true);
+                    return BlueprintResponse.success((itemStack, context) -> { });
+                })
+                .build();
+
+        final ItemBlueprint blueprint = registry.compile(TestSupport.yaml("""
+                material: DIAMOND
+                components:
+                  enchantments: anything
+                """)).orElseThrow();
+        assertEquals(Material.DIRT, blueprint.build().getType());
+        assertTrue(customBaseUsed.get());
+        assertTrue(customComponentUsed.get());
+    }
+
+    @Test
+    void builderRejectsDuplicateCustomIds() {
+        assertThrows(IllegalStateException.class, () -> ItemBlueprintRegistry.builder()
+                .component("custom", node -> BlueprintResponse.success((itemStack, context) -> { }))
+                .component("custom", node -> BlueprintResponse.success((itemStack, context) -> { }))
                 .build());
         assertThrows(IllegalStateException.class, () -> ItemBlueprintRegistry.builder()
-                .preset(BuiltinPreset.BASIC)
-                .base("material", new MaterialBase())
+                .base("custom", node -> BlueprintResponse.success(context -> new ItemStack(Material.STONE)))
+                .base("custom", node -> BlueprintResponse.success(context -> new ItemStack(Material.STONE)))
                 .build());
         assertThrows(IllegalArgumentException.class, () -> ItemBlueprintRegistry.builder()
                 .component("  ", node -> BlueprintResponse.success((itemStack, context) -> { }))
@@ -230,6 +258,7 @@ class ExtendedFeaturesTest {
 
         assertError(response, BlueprintResult.UNKNOWN_TYPE, "type");
         assertTrue(response.message().contains("BuiltinBase.SKULL"), response.message());
+        assertTrue(response.message().contains("BuiltinPreset.BASIC"), response.message());
     }
 
     @Test
@@ -246,6 +275,24 @@ class ExtendedFeaturesTest {
 
         assertError(response, BlueprintResult.UNKNOWN_TYPE, "components.book");
         assertTrue(response.message().contains("BuiltinComponent.BOOK"), response.message());
+        assertTrue(response.message().contains("BuiltinPreset.EXTENDED"), response.message());
+    }
+
+    @Test
+    void sharedItemFieldNamesExposeCommonAndStructuralKeys() {
+        final Set<String> fields = ItemBlueprintRegistry.sharedItemFieldNames();
+
+        assertTrue(fields.contains("type"));
+        assertTrue(fields.contains("components"));
+        assertTrue(fields.contains("name"));
+        assertTrue(fields.contains("item-name"));
+        assertTrue(fields.contains("hide-tooltip"));
+        assertTrue(fields.contains("max-stack-size"));
+        assertTrue(fields.contains("rarity"));
+        assertTrue(fields.contains("damage"));
+        assertTrue(fields.contains("max-damage"));
+        assertFalse(fields.contains("material"));
+        assertFalse(fields.contains("source"));
     }
 
     @Test

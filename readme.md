@@ -317,7 +317,8 @@ values must be scalar (maps and lists are rejected) and may contain placeholders
 time.
 
 The following components are optional built-ins: they are not part of `BuiltinPreset.BASIC`. Enable
-them with `BuiltinPreset.EXTENDED`/`ALL` or individually with `BuiltinComponent.BOOK`, etc.
+them with `BuiltinPreset.EXTENDED`/`ALL` (or register them individually with
+`BuiltinComponent.BOOK`, etc.).
 
 #### `book`
 
@@ -499,19 +500,21 @@ final ItemBlueprintRegistry registry = ItemBlueprintRegistry.builder()
 | Preset     | Bases | Components |
 |------------|-------|------------|
 | `BASIC`    | `material`, `skull` | `enchantments`, `attributes`, `trim`, `dyed-color`, `banner-patterns`, `potion`, `custom-data` |
-| `EXTENDED` | none | `book`, `firework`, `firework-effect`, `food`, `tool` |
+| `EXTENDED` | `material`, `skull` | everything in `BASIC` plus `book`, `firework`, `firework-effect`, `food`, `tool` |
 | `ALL`      | every built-in base | every built-in component |
 
 - Catalog enums `BuiltinBase` and `BuiltinComponent` list every built-in with its configuration id.
 - Presets and catalog entries can also be added to an existing registry:
   `BuiltinPreset.EXTENDED.apply(registry)`, `BuiltinComponent.BOOK.register(registry)` or
   `BuiltinBase.SKULL.register(registry)`. `preset.apply(...)` skips ids that are already registered,
-  so custom registrations are never overwritten. Registering a duplicate id directly still throws
-  `IllegalStateException`.
-- Combining `preset(BASIC, EXTENDED)` is equivalent to `preset(ALL)`.
+  so custom registrations are never overwritten.
+- A custom `.base(id, ...)` / `.component(id, ...)` registration overrides a selected built-in with
+  the same id, which makes it easy to replace a default implementation while keeping a preset.
+  Duplicate custom ids still throw `IllegalStateException`.
+- `EXTENDED` is cumulative (it includes `BASIC`); `ALL` is the explicit "everything" preset.
 - When strict component mode is on and a known built-in base/component is used without being
-  registered, the `UNKNOWN_TYPE` error names the catalog entry to enable (for example
-  `BuiltinComponent.BOOK` or `BuiltinBase.SKULL`).
+  registered, the `UNKNOWN_TYPE` error names the catalog entry and the preset(s) that include it
+  (for example `BuiltinComponent.BOOK (included in BuiltinPreset.EXTENDED and BuiltinPreset.ALL)`).
 
 ## Options
 
@@ -558,8 +561,12 @@ a path segment while preserving these formats, and `orElseThrow()` throws an
 `IllegalStateException` containing `[path] message`.
 
 For `UNKNOWN_TYPE` errors, if the base type or component id matches a built-in that is not
-registered, the message names the corresponding `BuiltinBase` or `BuiltinComponent` entry (and
-mentions `BuiltinPreset`) so config authors know which feature to enable.
+registered, the message names the corresponding `BuiltinBase` or `BuiltinComponent` entry and the
+preset(s) that include it, so config authors know exactly what to enable.
+
+For integrators that validate config keys before compiling, `ItemBlueprintRegistry.sharedItemFieldNames()`
+returns the shared top-level keys understood by the library (`type`, `components` and all common
+fields). Base-specific keys depend on the selected base.
 
 ---
 

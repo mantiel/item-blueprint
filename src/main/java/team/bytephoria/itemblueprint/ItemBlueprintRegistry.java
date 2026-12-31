@@ -2,6 +2,7 @@ package team.bytephoria.itemblueprint;
 
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Unmodifiable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.base.CompiledBase;
 import team.bytephoria.itemblueprint.base.ItemBase;
@@ -33,6 +34,14 @@ import java.util.Set;
 public final class ItemBlueprintRegistry {
 
     private static final Logger LOGGER = System.getLogger("item-blueprint");
+    private static final @NotNull Set<String> SHARED_ITEM_FIELDS;
+
+    static {
+        final Set<String> fields = new HashSet<>(CommonFieldsParser.fieldNames());
+        fields.add("type");
+        fields.add("components");
+        SHARED_ITEM_FIELDS = Set.copyOf(fields);
+    }
 
     private final @NotNull ItemBaseRegistry bases = new ItemBaseRegistry();
     private final @NotNull ItemComponentRegistry components = new ItemComponentRegistry();
@@ -111,6 +120,19 @@ public final class ItemBlueprintRegistry {
     public void resetToDefaults() {
         this.clear();
         BuiltinPreset.BASIC.apply(this);
+    }
+
+    /**
+     * Returns the top-level item field names understood by the registry and common field parser.
+     * <p>
+     * This includes {@code type}, {@code components} and every field parsed by
+     * {@link CommonFieldsParser}. Base-specific fields (such as {@code material}, {@code source}
+     * or custom base keys) are not included because they depend on the registered base.
+     *
+     * @return immutable set of shared item field names
+     */
+    public static @NotNull @Unmodifiable Set<String> sharedItemFieldNames() {
+        return SHARED_ITEM_FIELDS;
     }
 
     /**
@@ -204,8 +226,8 @@ public final class ItemBlueprintRegistry {
                     final BuiltinComponent builtin = BuiltinComponent.fromId(id);
                     if (!this.options.strictComponents()) {
                         LOGGER.log(Logger.Level.WARNING, builtin != null
-                                ? "Skipping unregistered built-in item component '" + id + "' (enable it with BuiltinComponent."
-                                        + builtin.name() + " or a BuiltinPreset)."
+                                ? "Skipping unregistered built-in item component '" + id + "' (enable it with "
+                                        + BuiltinPreset.componentEnableHint(builtin) + ")."
                                 : "Skipping unknown item component '" + id + "' (is the owning plugin loaded?).");
                         continue;
                     }
@@ -214,8 +236,8 @@ public final class ItemBlueprintRegistry {
                                 BlueprintResult.UNKNOWN_TYPE,
                                 id,
                                 "Unknown item component '" + id + "'. Built-in component '" + builtin.id()
-                                        + "' is not registered; enable it with BuiltinComponent." + builtin.name()
-                                        + " or a BuiltinPreset."
+                                        + "' is not registered; enable it with "
+                                        + BuiltinPreset.componentEnableHint(builtin) + "."
                         );
                     }
                 }
@@ -347,6 +369,8 @@ public final class ItemBlueprintRegistry {
 
         /**
          * Registers a custom component under the given id.
+         * <p>
+         * If the same id is selected as a built-in component, the custom component replaces it.
          *
          * @param id component id, case-insensitive
          * @param component component implementation
@@ -362,6 +386,8 @@ public final class ItemBlueprintRegistry {
 
         /**
          * Registers a custom base under the given type id.
+         * <p>
+         * If the same id is selected as a built-in base, the custom base replaces it.
          *
          * @param id base type id, case-insensitive
          * @param base base implementation
@@ -377,20 +403,50 @@ public final class ItemBlueprintRegistry {
 
         /**
          * Builds the immutable registry with the selected bases and components.
+         * <p>
+         * Custom registrations are applied after built-ins. A custom base or component with the
+         * same id as a selected built-in replaces that built-in, which makes it easy to override a
+         * default implementation while keeping the rest of a preset.
          *
          * @return a new registry
          * @throws IllegalArgumentException if a custom registration has a blank id
-         * @throws IllegalStateException if an id is registered more than once
+         * @throws IllegalStateException if the same custom id is registered more than once
          */
         public @NotNull ItemBlueprintRegistry build() {
             final ItemBlueprintOptions options = this.optionsBuilder.build();
             final ItemBlueprintRegistry registry = new ItemBlueprintRegistry(options);
 
+            final Set<String> customBaseIds = new HashSet<>();
+            for (final BaseRegistration registration : this.customBases) {
+                final String key = registration.id().trim().toLowerCase(Locale.ROOT);
+                if (key.isEmpty()) {
+                    throw new IllegalArgumentException("Item base id must not be blank.");
+                }
+                if (!customBaseIds.add(key)) {
+                    throw new IllegalStateException("Item base '" + key + "' is already registered.");
+                }
+            }
+
+            final Set<String> customComponentIds = new HashSet<>();
+            for (final ComponentRegistration registration : this.customComponents) {
+                final String key = registration.id().trim().toLowerCase(Locale.ROOT);
+                if (key.isEmpty()) {
+                    throw new IllegalArgumentException("Item component id must not be blank.");
+                }
+                if (!customComponentIds.add(key)) {
+                    throw new IllegalStateException("Item component '" + key + "' is already registered.");
+                }
+            }
+
             for (final BuiltinBase base : this.builtinBases) {
-                base.register(registry.bases());
+                if (!customBaseIds.contains(base.id())) {
+                    base.register(registry.bases());
+                }
             }
             for (final BuiltinComponent component : this.builtinComponents) {
-                component.register(registry.components(), options);
+                if (!customComponentIds.contains(component.id())) {
+                    component.register(registry.components(), options);
+                }
             }
             for (final BaseRegistration registration : this.customBases) {
                 registry.bases().register(registration.id(), registration.base());

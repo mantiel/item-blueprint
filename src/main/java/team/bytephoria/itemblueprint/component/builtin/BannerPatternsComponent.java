@@ -76,8 +76,10 @@ public final class BannerPatternsComponent implements ItemComponent {
                     for (final Pattern pattern : finalPatterns) {
                         bannerMeta.addPattern(pattern);
                     }
+
                     return true;
                 }
+
                 return false;
             }
         });

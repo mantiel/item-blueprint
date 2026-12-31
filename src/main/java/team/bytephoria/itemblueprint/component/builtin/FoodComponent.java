@@ -1,16 +1,12 @@
 package team.bytephoria.itemblueprint.component.builtin;
 
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 /**
@@ -29,6 +25,7 @@ public final class FoodComponent implements ItemComponent {
         if (ConfigNodes.isAbsent(configurationNode)) {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
+
         if (!configurationNode.isMap()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_SHAPE,
@@ -43,6 +40,7 @@ public final class FoodComponent implements ItemComponent {
             if (!nutritionResponse.isSuccess()) {
                 return nutritionResponse.propagate("");
             }
+
             nutrition = nutritionResponse.value();
             if (nutrition < 0) {
                 return BlueprintResponse.error(
@@ -59,6 +57,7 @@ public final class FoodComponent implements ItemComponent {
             if (!saturationResponse.isSuccess()) {
                 return saturationResponse.propagate("");
             }
+
             final double value = saturationResponse.value();
             if (!Double.isFinite(value) || value < 0.0) {
                 return BlueprintResponse.error(
@@ -67,6 +66,7 @@ public final class FoodComponent implements ItemComponent {
                         "Field 'saturation' must be a non-negative finite number."
                 );
             }
+
             saturation = (float) value;
         }
 
@@ -76,6 +76,7 @@ public final class FoodComponent implements ItemComponent {
             if (!canAlwaysEatResponse.isSuccess()) {
                 return canAlwaysEatResponse.propagate("");
             }
+
             canAlwaysEat = canAlwaysEatResponse.value();
         }
 
@@ -85,6 +86,7 @@ public final class FoodComponent implements ItemComponent {
             if (!eatSecondsResponse.isSuccess()) {
                 return eatSecondsResponse.propagate("");
             }
+
             final double value = eatSecondsResponse.value();
             if (!Double.isFinite(value) || value <= 0.0) {
                 return BlueprintResponse.error(
@@ -93,6 +95,7 @@ public final class FoodComponent implements ItemComponent {
                         "Field 'eat-seconds' must be a positive finite number."
                 );
             }
+
             eatSeconds = (float) value;
         }
 
@@ -104,29 +107,26 @@ public final class FoodComponent implements ItemComponent {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
 
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                final org.bukkit.inventory.meta.components.FoodComponent food = meta.getFood();
-                if (finalNutrition != null) {
-                    food.setNutrition(finalNutrition);
-                }
-                if (finalSaturation != null) {
-                    food.setSaturation(finalSaturation);
-                }
-                if (finalCanAlwaysEat != null) {
-                    food.setCanAlwaysEat(finalCanAlwaysEat);
-                }
-                if (finalEatSeconds != null) {
-                    food.setEatSeconds(finalEatSeconds);
-                }
-                meta.setFood(food);
-                return true;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            final org.bukkit.inventory.meta.components.FoodComponent food = meta.getFood();
+            if (finalNutrition != null) {
+                food.setNutrition(finalNutrition);
             }
+
+            if (finalSaturation != null) {
+                food.setSaturation(finalSaturation);
+            }
+
+            if (finalCanAlwaysEat != null) {
+                food.setCanAlwaysEat(finalCanAlwaysEat);
+            }
+
+            if (finalEatSeconds != null) {
+                food.setEatSeconds(finalEatSeconds);
+            }
+
+            meta.setFood(food);
+            return true;
         });
     }
 }

@@ -48,6 +48,7 @@ public final class ConfigNodes {
         if (isAbsent(child)) {
             return BlueprintResponse.error(BlueprintResult.MISSING_FIELD, field, "Missing required field '" + field + "'.");
         }
+
         if (child.isMap() || child.isList()) {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, field, "Field '" + field + "' must be a string.");
         }
@@ -109,6 +110,7 @@ public final class ConfigNodes {
         if (isAbsent(child)) {
             return BlueprintResponse.success(fallback);
         }
+
         if (child.isMap() || child.isList()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_VALUE,
@@ -121,10 +123,12 @@ public final class ConfigNodes {
         if (raw instanceof final Boolean bool) {
             return BlueprintResponse.success(bool);
         }
+
         if (raw instanceof final String text) {
             if (text.equalsIgnoreCase("true")) {
                 return BlueprintResponse.success(true);
             }
+
             if (text.equalsIgnoreCase("false")) {
                 return BlueprintResponse.success(false);
             }
@@ -164,6 +168,7 @@ public final class ConfigNodes {
         if (isAbsent(child)) {
             return BlueprintResponse.success(fallback);
         }
+
         if (child.isMap() || child.isList()) {
             return BlueprintResponse.error(
                     BlueprintResult.INVALID_VALUE,

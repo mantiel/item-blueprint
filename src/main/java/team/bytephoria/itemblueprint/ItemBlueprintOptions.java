@@ -40,7 +40,7 @@ public final class ItemBlueprintOptions {
     }
 
     /**
-     * Creates a new options builder.
+     * Creates a new option's builder.
      *
      * @return a new builder
      */

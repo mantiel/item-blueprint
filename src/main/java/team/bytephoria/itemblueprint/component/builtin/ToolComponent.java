@@ -4,8 +4,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -14,7 +12,6 @@ import team.bytephoria.itemblueprint.BlueprintResult;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
 import team.bytephoria.itemblueprint.component.CompiledMetaComponent;
 import team.bytephoria.itemblueprint.component.ItemComponent;
-import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
@@ -52,6 +49,7 @@ public final class ToolComponent implements ItemComponent {
             if (!speedResponse.isSuccess()) {
                 return speedResponse.propagate("");
             }
+
             final double value = speedResponse.value();
             if (!Double.isFinite(value) || value < 0.0) {
                 return BlueprintResponse.error(
@@ -60,6 +58,7 @@ public final class ToolComponent implements ItemComponent {
                         "Field 'default-mining-speed' must be a non-negative finite number."
                 );
             }
+
             defaultMiningSpeed = (float) value;
         }
 
@@ -69,6 +68,7 @@ public final class ToolComponent implements ItemComponent {
             if (!damageResponse.isSuccess()) {
                 return damageResponse.propagate("");
             }
+
             damagePerBlock = damageResponse.value();
             if (damagePerBlock < 0) {
                 return BlueprintResponse.error(
@@ -108,30 +108,26 @@ public final class ToolComponent implements ItemComponent {
             return BlueprintResponse.success((itemStack, context) -> { });
         }
 
-        return BlueprintResponse.success(new CompiledMetaComponent() {
-            @Override
-            public boolean applyMeta(
-                    final @NotNull ItemStack itemStack,
-                    final @NotNull ItemMeta meta,
-                    final @NotNull BlueprintContext context
-            ) {
-                final org.bukkit.inventory.meta.components.ToolComponent tool = meta.getTool();
-                if (finalDefaultMiningSpeed != null) {
-                    tool.setDefaultMiningSpeed(finalDefaultMiningSpeed);
-                }
-                if (finalDamagePerBlock != null) {
-                    tool.setDamagePerBlock(finalDamagePerBlock);
-                }
-                for (final CompiledRule rule : finalRules) {
-                    if (rule.tag() != null) {
-                        tool.addRule(rule.tag(), rule.speed(), rule.correctForDrops());
-                    } else if (rule.blocks() != null) {
-                        tool.addRule(rule.blocks(), rule.speed(), rule.correctForDrops());
-                    }
-                }
-                meta.setTool(tool);
-                return true;
+        return BlueprintResponse.success((CompiledMetaComponent) (itemStack, meta, context) -> {
+            final org.bukkit.inventory.meta.components.ToolComponent tool = meta.getTool();
+            if (finalDefaultMiningSpeed != null) {
+                tool.setDefaultMiningSpeed(finalDefaultMiningSpeed);
             }
+
+            if (finalDamagePerBlock != null) {
+                tool.setDamagePerBlock(finalDamagePerBlock);
+            }
+
+            for (final CompiledRule rule : finalRules) {
+                if (rule.tag() != null) {
+                    tool.addRule(rule.tag(), rule.speed(), rule.correctForDrops());
+                } else if (rule.blocks() != null) {
+                    tool.addRule(rule.blocks(), rule.speed(), rule.correctForDrops());
+                }
+            }
+
+            meta.setTool(tool);
+            return true;
         });
     }
 
@@ -168,12 +164,14 @@ public final class ToolComponent implements ItemComponent {
             if (!blocksResponse.isSuccess()) {
                 return blocksResponse.propagate("");
             }
+
             blocks = blocksResponse.value();
         } else {
             final BlueprintResponse<String> tagResponse = ConfigNodes.requiredString(entry, "tag");
             if (!tagResponse.isSuccess()) {
                 return tagResponse.propagate("");
             }
+
             tag = resolveBlockTag(tagResponse.value());
             if (tag == null) {
                 return BlueprintResponse.error(
@@ -190,6 +188,7 @@ public final class ToolComponent implements ItemComponent {
             if (!speedResponse.isSuccess()) {
                 return speedResponse.propagate("");
             }
+
             final double value = speedResponse.value();
             if (!Double.isFinite(value) || value < 0.0) {
                 return BlueprintResponse.error(
@@ -198,6 +197,7 @@ public final class ToolComponent implements ItemComponent {
                         "Field 'speed' must be a non-negative finite number."
                 );
             }
+
             speed = (float) value;
         }
 
@@ -207,6 +207,7 @@ public final class ToolComponent implements ItemComponent {
             if (!correctResponse.isSuccess()) {
                 return correctResponse.propagate("");
             }
+
             correctForDrops = correctResponse.value();
         }
 

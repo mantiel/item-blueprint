@@ -43,7 +43,6 @@ public final class SkullBase implements ItemBase {
      */
     public SkullBase() { }
 
-
     private static final Pattern TEXTURE_ID_PATTERN = Pattern.compile("^[0-9a-fA-F]{64}$");
     private static final Pattern PLAYER_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{1,16}$");
     private static final int DYNAMIC_CACHE_SIZE = 128;
