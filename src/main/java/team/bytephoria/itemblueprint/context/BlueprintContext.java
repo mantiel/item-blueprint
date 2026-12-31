@@ -121,13 +121,36 @@ public final class BlueprintContext {
     }
 
     /**
-     * Fast check for whether text may contain placeholders.
+     * Returns {@code true} if the string contains a syntactically valid placeholder token.
+     * <p>
+     * A valid token uses the same key format accepted by {@link #resolve(String)}:
+     * {@code {[a-z0-9_-]+}}. Malformed or unclosed braces are ignored.
      *
-     * @param raw raw text
-     * @return {@code true} if the text contains an opening brace
+     * @param raw input text
+     * @return whether a valid placeholder token is present
      */
     public static boolean hasPlaceholders(final @NotNull String raw) {
-        return raw.indexOf('{') >= 0;
+        final int length = raw.length();
+        int open = raw.indexOf('{');
+        while (open >= 0) {
+            final int start = open + 1;
+            int end = start;
+            while (end < length && isValidKeyChar(raw.charAt(end))) {
+                end++;
+            }
+
+            if (end == length) {
+                return false;
+            }
+
+            if (end > start && raw.charAt(end) == '}') {
+                return true;
+            }
+
+            open = raw.indexOf('{', end);
+        }
+
+        return false;
     }
 
     private static int spread(final int hash) {
@@ -140,16 +163,19 @@ public final class BlueprintContext {
         }
 
         for (int index = 0; index < key.length(); index++) {
-            final char current = key.charAt(index);
-            if ((current < 'a' || current > 'z')
-                    && (current < '0' || current > '9')
-                    && current != '_'
-                    && current != '-') {
+            if (!isValidKeyChar(key.charAt(index))) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static boolean isValidKeyChar(final char current) {
+        return (current >= 'a' && current <= 'z')
+                || (current >= '0' && current <= '9')
+                || current == '_'
+                || current == '-';
     }
 
     /**

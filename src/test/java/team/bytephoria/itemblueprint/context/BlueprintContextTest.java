@@ -77,10 +77,16 @@ class BlueprintContextTest {
     }
 
     @Test
-    void hasPlaceholdersDetectsOpeningBrace() {
+    void hasPlaceholdersDetectsValidTokens() {
         assertTrue(BlueprintContext.hasPlaceholders("{player}"));
+        assertTrue(BlueprintContext.hasPlaceholders("hello {player_name-2}!"));
         assertFalse(BlueprintContext.hasPlaceholders("plain text"));
         assertFalse(BlueprintContext.hasPlaceholders(""));
+        assertFalse(BlueprintContext.hasPlaceholders("asdasd{aa"));
+        assertFalse(BlueprintContext.hasPlaceholders("{"));
+        assertFalse(BlueprintContext.hasPlaceholders("{}"));
+        assertFalse(BlueprintContext.hasPlaceholders("{Player}"));
+        assertFalse(BlueprintContext.hasPlaceholders("{player name}"));
     }
 
     @Test

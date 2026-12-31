@@ -78,8 +78,10 @@ public final class SkullBase implements ItemBase {
                                 "'" + rawValue + "' is not a valid player name."
                         );
                     }
+
                     resolvedStaticProfileData = profileDataForName(staticValue);
                 }
+
                 case "base64" -> {
                     if (!isValidBase64(staticValue)) {
                         return BlueprintResponse.error(
@@ -88,8 +90,10 @@ public final class SkullBase implements ItemBase {
                                 "Field 'value' is not valid base64."
                         );
                     }
+
                     resolvedStaticProfileData = profileDataFromBase64(staticValue);
                 }
+
                 case "texture-id" -> {
                     if (!TEXTURE_ID_PATTERN.matcher(staticValue).matches()) {
                         return BlueprintResponse.error(
@@ -98,13 +102,15 @@ public final class SkullBase implements ItemBase {
                                 "'" + rawValue + "' is not a valid texture id (expected 64 hexadecimal characters)."
                         );
                     }
+
                     resolvedStaticProfileData = profileDataFromTextureId(staticValue);
                 }
+
                 default -> throw new IllegalStateException("Unreachable: source already validated.");
             }
         }
-        final @Nullable ProfileData staticProfileData = resolvedStaticProfileData;
 
+        final @Nullable ProfileData staticProfileData = resolvedStaticProfileData;
         final ProfileCache base64Cache = new ProfileCache(DYNAMIC_CACHE_SIZE);
         final ProfileCache textureIdCache = new ProfileCache(DYNAMIC_CACHE_SIZE);
 
@@ -120,13 +126,16 @@ public final class SkullBase implements ItemBase {
                     case "player" -> PLAYER_NAME_PATTERN.matcher(resolvedValue).matches()
                             ? resolvePlayerProfile(resolvedValue, null)
                             : null;
+
                     case "base64" -> {
                         final @Nullable ProfileData data = base64Cache.getOrCompute(
                                 resolvedValue,
                                 () -> isValidBase64(resolvedValue) ? profileDataFromBase64(resolvedValue) : null
                         );
+
                         yield data != null ? data.createProfile() : null;
                     }
+
                     case "texture-id" -> {
                         final @Nullable ProfileData data = textureIdCache.getOrCompute(
                                 resolvedValue,
@@ -134,6 +143,7 @@ public final class SkullBase implements ItemBase {
                                         ? profileDataFromTextureId(resolvedValue)
                                         : null
                         );
+
                         yield data != null ? data.createProfile() : null;
                     }
                     default -> throw new IllegalStateException("Unreachable: source already validated.");
@@ -168,6 +178,7 @@ public final class SkullBase implements ItemBase {
         final ProfileData offlineData = offlineFallback != null
                 ? offlineFallback
                 : profileDataForName(playerName);
+
         return offlineData.createProfile();
     }
 
@@ -214,6 +225,7 @@ public final class SkullBase implements ItemBase {
             if (this.property != null) {
                 profile.setProperty(this.property);
             }
+
             return profile;
         }
     }
@@ -250,6 +262,7 @@ public final class SkullBase implements ItemBase {
                     iterator.remove();
                 }
             }
+
             return data;
         }
     }
