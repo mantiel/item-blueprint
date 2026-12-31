@@ -19,6 +19,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BuiltinComponentsTest {
@@ -577,6 +578,47 @@ class BuiltinComponentsTest {
         final UUID secondId = second.getPlayerProfile().getId();
         assertNotNull(firstId);
         assertEquals(firstId, secondId);
+        assertNotSame(first.getPlayerProfile(), second.getPlayerProfile());
+    }
+
+    @Test
+    void buildsSkullWithDynamicTextureIdAndCachesProfileData() {
+        final ItemBlueprint blueprint = compile("""
+                type: skull
+                source: texture-id
+                value: "{texture}"
+                """);
+
+        final var context = team.bytephoria.itemblueprint.context.BlueprintContext.builder()
+                .placeholder("texture", VALID_TEXTURE_ID)
+                .build();
+        final var first = (org.bukkit.inventory.meta.SkullMeta) blueprint.build(context).getItemMeta();
+        final var second = (org.bukkit.inventory.meta.SkullMeta) blueprint.build(context).getItemMeta();
+        assertNotNull(first);
+        assertNotNull(second);
+        assertNotNull(first.getPlayerProfile());
+        assertNotNull(second.getPlayerProfile());
+        assertNotNull(first.getPlayerProfile().getId());
+        assertEquals(first.getPlayerProfile().getId(), second.getPlayerProfile().getId());
+
+        final var invalid = blueprint.build(team.bytephoria.itemblueprint.context.BlueprintContext.builder()
+                .placeholder("texture", "short")
+                .build());
+        assertEquals(Material.PLAYER_HEAD, invalid.getType());
+    }
+
+    @Test
+    void buildsSkullWithStaticBase64Profile() {
+        final ItemBlueprint blueprint = compile("""
+                type: skull
+                source: base64
+                value: "dGVzdA=="
+                """);
+
+        final var meta = (org.bukkit.inventory.meta.SkullMeta) blueprint.build().getItemMeta();
+        assertNotNull(meta);
+        assertNotNull(meta.getPlayerProfile());
+        assertNotNull(meta.getPlayerProfile().getId());
     }
 
     @Test
