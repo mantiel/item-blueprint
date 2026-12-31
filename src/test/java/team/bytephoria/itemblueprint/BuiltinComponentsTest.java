@@ -282,8 +282,10 @@ class BuiltinComponentsTest {
         final BannerMeta meta = (BannerMeta) stack.getItemMeta();
         assertNotNull(meta);
         assertEquals(2, meta.numberOfPatterns());
-        assertEquals("stripe_bottom", meta.getPattern(0).getPattern().getKey().getKey());
-        assertEquals("cross", meta.getPattern(1).getPattern().getKey().getKey());
+        final var patternRegistry = io.papermc.paper.registry.RegistryAccess.registryAccess()
+                .getRegistry(io.papermc.paper.registry.RegistryKey.BANNER_PATTERN);
+        assertEquals("stripe_bottom", patternRegistry.getKey(meta.getPattern(0).getPattern()).getKey());
+        assertEquals("cross", patternRegistry.getKey(meta.getPattern(1).getPattern()).getKey());
     }
 
     @Test
