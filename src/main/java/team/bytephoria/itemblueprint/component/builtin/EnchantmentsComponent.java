@@ -5,6 +5,7 @@ import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -21,7 +22,8 @@ import java.util.List;
 
 /**
  * Applies enchantments from a list of {@code id} and optional {@code level} entries, bypassing
- * level restrictions.
+ * level restrictions. On enchanted books the enchantments are stored as book enchantments so the
+ * same component works for items and books.
  */
 public final class EnchantmentsComponent implements ItemComponent {
 
@@ -70,8 +72,14 @@ public final class EnchantmentsComponent implements ItemComponent {
                     final @NotNull ItemMeta meta,
                     final @NotNull BlueprintContext context
             ) {
-                for (final CompiledEnchant enchant : finalEnchants) {
-                    meta.addEnchant(enchant.enchantment(), enchant.level(), true);
+                if (meta instanceof final EnchantmentStorageMeta storageMeta) {
+                    for (final CompiledEnchant enchant : finalEnchants) {
+                        storageMeta.addStoredEnchant(enchant.enchantment(), enchant.level(), true);
+                    }
+                } else {
+                    for (final CompiledEnchant enchant : finalEnchants) {
+                        meta.addEnchant(enchant.enchantment(), enchant.level(), true);
+                    }
                 }
                 return true;
             }

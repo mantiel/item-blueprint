@@ -10,6 +10,7 @@ import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
@@ -21,13 +22,16 @@ import team.bytephoria.itemblueprint.context.BlueprintContext;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Applies attribute modifiers from a list of {@code attribute}, {@code amount},
- * {@code operation} and optional {@code slot} entries. Generated modifier keys use the configured
+ * {@code operation} and optional {@code slot} entries. An optional {@code id} sets the modifier
+ * key explicitly; otherwise keys are generated as {@code attribute-<index>} in the configured
  * namespace.
  */
 public final class AttributesComponent implements ItemComponent {
@@ -68,10 +72,11 @@ public final class AttributesComponent implements ItemComponent {
 
         final Registry<Attribute> attributeRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ATTRIBUTE);
         final List<CompiledModifier> modifiers = new ArrayList<>();
+        final Set<NamespacedKey> usedKeys = new HashSet<>();
 
         int index = 0;
         for (final ConfigurationNode entry : configurationNode.childrenList()) {
-            final BlueprintResponse<CompiledModifier> modifierResponse = this.compileModifier(entry, index, attributeRegistry);
+            final BlueprintResponse<CompiledModifier> modifierResponse = this.compileModifier(entry, index, attributeRegistry, usedKeys);
             if (!modifierResponse.isSuccess()) {
                 return modifierResponse.propagate("[" + index + "]");
             }
@@ -103,7 +108,8 @@ public final class AttributesComponent implements ItemComponent {
     private @NotNull BlueprintResponse<CompiledModifier> compileModifier(
             final @NotNull ConfigurationNode entry,
             final int index,
-            final @NotNull Registry<Attribute> attributeRegistry
+            final @NotNull Registry<Attribute> attributeRegistry,
+            final @NotNull Set<NamespacedKey> usedKeys
     ) {
         if (!entry.isMap()) {
             return BlueprintResponse.error(
@@ -152,9 +158,50 @@ public final class AttributesComponent implements ItemComponent {
             return BlueprintResponse.error(BlueprintResult.INVALID_VALUE, "slot", "Unknown equipment slot group '" + rawSlot + "'.");
         }
 
-        final NamespacedKey modifierKey = new NamespacedKey(this.namespace, "attribute-" + index);
+        final NamespacedKey modifierKey;
+        if (!ConfigNodes.isAbsent(entry.node("id"))) {
+            final BlueprintResponse<String> idResponse = ConfigNodes.requiredString(entry, "id");
+            if (!idResponse.isSuccess()) {
+                return idResponse.propagate("");
+            }
+            modifierKey = this.parseModifierKey(idResponse.value());
+            if (modifierKey == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "id",
+                        "Invalid attribute modifier id '" + idResponse.value() + "'."
+                );
+            }
+        } else {
+            modifierKey = new NamespacedKey(this.namespace, "attribute-" + index);
+        }
+
+        if (!usedKeys.add(modifierKey)) {
+            return BlueprintResponse.error(
+                    BlueprintResult.INVALID_VALUE,
+                    "id",
+                    "Duplicate attribute modifier id '" + modifierKey + "'."
+            );
+        }
+
         final AttributeModifier modifier = new AttributeModifier(modifierKey, amount, operation, slotGroup);
         return BlueprintResponse.success(new CompiledModifier(attribute, modifier));
+    }
+
+    private @Nullable NamespacedKey parseModifierKey(final @NotNull String raw) {
+        final String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+
+        try {
+            if (trimmed.indexOf(':') < 0) {
+                return new NamespacedKey(this.namespace, trimmed);
+            }
+            return NamespacedKey.fromString(trimmed);
+        } catch (final IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private record CompiledModifier(

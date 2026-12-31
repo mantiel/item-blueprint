@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.BlueprintResponse;
 import team.bytephoria.itemblueprint.BlueprintResult;
+import team.bytephoria.itemblueprint.BuiltinBase;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.util.Locale;
@@ -100,6 +101,16 @@ public final class ItemBaseRegistry {
         final String type = typeResponse.value();
         final ItemBase base = this.find(type);
         if (base == null) {
+            final BuiltinBase builtin = BuiltinBase.fromId(type);
+            if (builtin != null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.UNKNOWN_TYPE,
+                        "type",
+                        "Unknown item base '" + type + "'. Built-in base '" + builtin.id()
+                                + "' is not registered; enable it with BuiltinBase." + builtin.name()
+                                + " or a BuiltinPreset."
+                );
+            }
             return BlueprintResponse.error(BlueprintResult.UNKNOWN_TYPE, "type", "Unknown item base '" + type + "'.");
         }
 

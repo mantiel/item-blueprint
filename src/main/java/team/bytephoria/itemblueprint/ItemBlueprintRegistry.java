@@ -4,24 +4,18 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 import team.bytephoria.itemblueprint.base.CompiledBase;
+import team.bytephoria.itemblueprint.base.ItemBase;
 import team.bytephoria.itemblueprint.base.ItemBaseRegistry;
-import team.bytephoria.itemblueprint.base.builtin.MaterialBase;
-import team.bytephoria.itemblueprint.base.builtin.SkullBase;
 import team.bytephoria.itemblueprint.common.CommonFieldsParser;
 import team.bytephoria.itemblueprint.component.CompiledComponent;
+import team.bytephoria.itemblueprint.component.ItemComponent;
 import team.bytephoria.itemblueprint.component.ItemComponentRegistry;
-import team.bytephoria.itemblueprint.component.builtin.AttributesComponent;
-import team.bytephoria.itemblueprint.component.builtin.BannerPatternsComponent;
-import team.bytephoria.itemblueprint.component.builtin.CustomDataComponent;
-import team.bytephoria.itemblueprint.component.builtin.DyedColorComponent;
-import team.bytephoria.itemblueprint.component.builtin.EnchantmentsComponent;
-import team.bytephoria.itemblueprint.component.builtin.PotionComponent;
-import team.bytephoria.itemblueprint.component.builtin.TrimComponent;
 import team.bytephoria.itemblueprint.text.TextSerializer;
 import team.bytephoria.itemblueprint.util.ConfigNodes;
 
 import java.lang.System.Logger;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +26,9 @@ import java.util.Set;
 /**
  * Entry point of the library: owns the registered item bases and components and compiles YAML
  * nodes into reusable {@link ItemBlueprint}s.
+ * <p>
+ * The static {@code create(...)} factories register the {@link BuiltinPreset#BASIC} preset. Use
+ * {@link #builder()} to choose presets, individual built-ins or custom registrations explicitly.
  */
 public final class ItemBlueprintRegistry {
 
@@ -43,57 +40,60 @@ public final class ItemBlueprintRegistry {
 
     private ItemBlueprintRegistry(final @NotNull ItemBlueprintOptions options) {
         this.options = Objects.requireNonNull(options, "options");
-        this.registerDefaults();
     }
 
     /**
-     * Creates a registry with the built-in bases and components and default options.
+     * Creates a registry with the {@link BuiltinPreset#BASIC} bases and components and default
+     * options.
      *
      * @return a new registry
      */
     @Contract(" -> new")
     public static @NotNull ItemBlueprintRegistry create() {
-        return new ItemBlueprintRegistry(ItemBlueprintOptions.defaults());
+        return builder().preset(BuiltinPreset.BASIC).build();
     }
 
     /**
-     * Creates a registry with the built-in bases and components and a custom text serializer.
+     * Creates a registry with the basic bases and components and a custom text serializer.
      *
-     * @param textSerializer serializer used for names and lore
+     * @param textSerializer serializer used for names, item names, lore and book pages
      * @return a new registry
      */
     @Contract("_ -> new")
     public static @NotNull ItemBlueprintRegistry create(final @NotNull TextSerializer textSerializer) {
-        return new ItemBlueprintRegistry(ItemBlueprintOptions.builder()
+        return builder()
+                .preset(BuiltinPreset.BASIC)
                 .textSerializer(textSerializer)
-                .build());
+                .build();
     }
 
     /**
-     * Creates a registry with the built-in bases and components and custom options.
+     * Creates a registry with the basic bases and components and custom options.
      *
      * @param options registry options
      * @return a new registry
      */
     @Contract("_ -> new")
     public static @NotNull ItemBlueprintRegistry create(final @NotNull ItemBlueprintOptions options) {
-        return new ItemBlueprintRegistry(options);
+        return builder()
+                .preset(BuiltinPreset.BASIC)
+                .options(options)
+                .build();
     }
 
-    private void registerDefaults() {
-        // Bases
-        this.bases.register("material", new MaterialBase());
-        this.bases.register("skull", new SkullBase());
-
-        // Components
-        final String namespace = this.options.namespace();
-        this.components.register("enchantments", new EnchantmentsComponent());
-        this.components.register("attributes", new AttributesComponent(namespace));
-        this.components.register("trim", new TrimComponent());
-        this.components.register("dyed-color", new DyedColorComponent());
-        this.components.register("banner-patterns", new BannerPatternsComponent());
-        this.components.register("potion", new PotionComponent());
-        this.components.register("custom-data", new CustomDataComponent(namespace));
+    /**
+     * Creates an empty registry builder with no built-ins registered.
+     * <p>
+     * Add built-ins with {@link Builder#preset(BuiltinPreset...)},
+     * {@link Builder#component(BuiltinComponent...)}, {@link Builder#base(BuiltinBase...)} or
+     * register custom implementations with {@link Builder#component(String, ItemComponent)} and
+     * {@link Builder#base(String, ItemBase)}.
+     *
+     * @return a new registry builder
+     */
+    @Contract(" -> new")
+    public static @NotNull Builder builder() {
+        return new Builder();
     }
 
     /**
@@ -105,12 +105,12 @@ public final class ItemBlueprintRegistry {
     }
 
     /**
-     * Clears registrations and registers the built-in bases and components again, honoring the
+     * Clears registrations and registers the {@link BuiltinPreset#BASIC} preset again, honoring the
      * registry options.
      */
     public void resetToDefaults() {
         this.clear();
-        this.registerDefaults();
+        BuiltinPreset.BASIC.apply(this);
     }
 
     /**
@@ -200,9 +200,24 @@ public final class ItemBlueprintRegistry {
 
             final BlueprintResponse<CompiledComponent> response = this.components.compile(id, entry.getValue());
             if (!response.isSuccess()) {
-                if (response.result() == BlueprintResult.UNKNOWN_TYPE && !this.options.strictComponents()) {
-                    LOGGER.log(Logger.Level.WARNING, "Skipping unknown item component '" + id + "' (is the owning plugin loaded?).");
-                    continue;
+                if (response.result() == BlueprintResult.UNKNOWN_TYPE) {
+                    final BuiltinComponent builtin = BuiltinComponent.fromId(id);
+                    if (!this.options.strictComponents()) {
+                        LOGGER.log(Logger.Level.WARNING, builtin != null
+                                ? "Skipping unregistered built-in item component '" + id + "' (enable it with BuiltinComponent."
+                                        + builtin.name() + " or a BuiltinPreset)."
+                                : "Skipping unknown item component '" + id + "' (is the owning plugin loaded?).");
+                        continue;
+                    }
+                    if (builtin != null) {
+                        return BlueprintResponse.error(
+                                BlueprintResult.UNKNOWN_TYPE,
+                                id,
+                                "Unknown item component '" + id + "'. Built-in component '" + builtin.id()
+                                        + "' is not registered; enable it with BuiltinComponent." + builtin.name()
+                                        + " or a BuiltinPreset."
+                        );
+                    }
                 }
 
                 return response.propagate(id);
@@ -214,4 +229,180 @@ public final class ItemBlueprintRegistry {
         return BlueprintResponse.success(List.copyOf(compiled));
     }
 
+    /**
+     * Fluent builder for {@link ItemBlueprintRegistry}. Starts empty: no bases or components are
+     * registered until a preset, a built-in or a custom registration is added.
+     */
+    public static final class Builder {
+
+        private final @NotNull ItemBlueprintOptions.Builder optionsBuilder = ItemBlueprintOptions.builder();
+        private final @NotNull Set<BuiltinBase> builtinBases = EnumSet.noneOf(BuiltinBase.class);
+        private final @NotNull Set<BuiltinComponent> builtinComponents = EnumSet.noneOf(BuiltinComponent.class);
+        private final @NotNull List<BaseRegistration> customBases = new ArrayList<>();
+        private final @NotNull List<ComponentRegistration> customComponents = new ArrayList<>();
+
+        private Builder() { }
+
+        /**
+         * Copies all options from an immutable options object.
+         *
+         * @param options source options
+         * @return this builder
+         */
+        public @NotNull Builder options(final @NotNull ItemBlueprintOptions options) {
+            final ItemBlueprintOptions value = Objects.requireNonNull(options, "options");
+            this.optionsBuilder
+                    .textSerializer(value.textSerializer())
+                    .namespace(value.namespace())
+                    .strictComponents(value.strictComponents());
+            return this;
+        }
+
+        /**
+         * Sets the serializer used for names, item names, lore and book pages.
+         *
+         * @param textSerializer text serializer
+         * @return this builder
+         */
+        public @NotNull Builder textSerializer(final @NotNull TextSerializer textSerializer) {
+            this.optionsBuilder.textSerializer(textSerializer);
+            return this;
+        }
+
+        /**
+         * Sets the namespace used for generated keys such as attribute modifiers and custom data.
+         *
+         * @param namespace lowercase namespace matching {@code [a-z0-9._-]+}
+         * @return this builder
+         */
+        public @NotNull Builder namespace(final @NotNull String namespace) {
+            this.optionsBuilder.namespace(namespace);
+            return this;
+        }
+
+        /**
+         * Sets whether unknown component ids fail compilation.
+         *
+         * @param strictComponents {@code true} to report unknown components as errors
+         * @return this builder
+         */
+        public @NotNull Builder strictComponents(final boolean strictComponents) {
+            this.optionsBuilder.strictComponents(strictComponents);
+            return this;
+        }
+
+        /**
+         * Configures the registry to log and skip unknown component ids instead of failing.
+         *
+         * @return this builder
+         */
+        public @NotNull Builder lenientComponents() {
+            this.optionsBuilder.lenientComponents();
+            return this;
+        }
+
+        /**
+         * Adds all bases and components from the given presets.
+         *
+         * @param presets presets to enable
+         * @return this builder
+         */
+        public @NotNull Builder preset(final @NotNull BuiltinPreset... presets) {
+            Objects.requireNonNull(presets, "presets");
+            for (final BuiltinPreset preset : presets) {
+                final BuiltinPreset value = Objects.requireNonNull(preset, "preset");
+                this.builtinBases.addAll(value.bases());
+                this.builtinComponents.addAll(value.components());
+            }
+            return this;
+        }
+
+        /**
+         * Enables individual built-in components.
+         *
+         * @param components built-in components
+         * @return this builder
+         */
+        public @NotNull Builder component(final @NotNull BuiltinComponent... components) {
+            Objects.requireNonNull(components, "components");
+            for (final BuiltinComponent component : components) {
+                this.builtinComponents.add(Objects.requireNonNull(component, "component"));
+            }
+            return this;
+        }
+
+        /**
+         * Enables individual built-in bases.
+         *
+         * @param bases built-in bases
+         * @return this builder
+         */
+        public @NotNull Builder base(final @NotNull BuiltinBase... bases) {
+            Objects.requireNonNull(bases, "bases");
+            for (final BuiltinBase base : bases) {
+                this.builtinBases.add(Objects.requireNonNull(base, "base"));
+            }
+            return this;
+        }
+
+        /**
+         * Registers a custom component under the given id.
+         *
+         * @param id component id, case-insensitive
+         * @param component component implementation
+         * @return this builder
+         */
+        public @NotNull Builder component(final @NotNull String id, final @NotNull ItemComponent component) {
+            this.customComponents.add(new ComponentRegistration(
+                    Objects.requireNonNull(id, "id"),
+                    Objects.requireNonNull(component, "component")
+            ));
+            return this;
+        }
+
+        /**
+         * Registers a custom base under the given type id.
+         *
+         * @param id base type id, case-insensitive
+         * @param base base implementation
+         * @return this builder
+         */
+        public @NotNull Builder base(final @NotNull String id, final @NotNull ItemBase base) {
+            this.customBases.add(new BaseRegistration(
+                    Objects.requireNonNull(id, "id"),
+                    Objects.requireNonNull(base, "base")
+            ));
+            return this;
+        }
+
+        /**
+         * Builds the immutable registry with the selected bases and components.
+         *
+         * @return a new registry
+         * @throws IllegalArgumentException if a custom registration has a blank id
+         * @throws IllegalStateException if an id is registered more than once
+         */
+        public @NotNull ItemBlueprintRegistry build() {
+            final ItemBlueprintOptions options = this.optionsBuilder.build();
+            final ItemBlueprintRegistry registry = new ItemBlueprintRegistry(options);
+
+            for (final BuiltinBase base : this.builtinBases) {
+                base.register(registry.bases());
+            }
+            for (final BuiltinComponent component : this.builtinComponents) {
+                component.register(registry.components(), options);
+            }
+            for (final BaseRegistration registration : this.customBases) {
+                registry.bases().register(registration.id(), registration.base());
+            }
+            for (final ComponentRegistration registration : this.customComponents) {
+                registry.components().register(registration.id(), registration.component());
+            }
+            return registry;
+        }
+
+        private record BaseRegistration(@NotNull String id, @NotNull ItemBase base) { }
+
+        private record ComponentRegistration(@NotNull String id, @NotNull ItemComponent component) { }
+    }
 }

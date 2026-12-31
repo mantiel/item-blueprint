@@ -3,7 +3,9 @@ package team.bytephoria.itemblueprint.common;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemRarity;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -20,8 +22,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Parses common fields shared by all item blueprints: {@code amount}, {@code name}, {@code lore},
- * {@code custom-model-data}, {@code glow}, {@code unbreakable} and {@code hide-flags}.
+ * Parses common fields shared by all item blueprints: {@code amount}, {@code name},
+ * {@code item-name}, {@code lore}, {@code custom-model-data}, {@code glow}, {@code unbreakable},
+ * {@code hide-flags}, {@code hide-tooltip}, {@code fire-resistant}, {@code max-stack-size},
+ * {@code rarity}, {@code damage} and {@code max-damage}.
  */
 public final class CommonFieldsParser {
 
@@ -37,7 +41,7 @@ public final class CommonFieldsParser {
      * contain placeholders are resolved and serialized on each build.
      *
      * @param node root item node
-     * @param textSerializer serializer used for name and lore
+     * @param textSerializer serializer used for name, item name and lore
      * @return the compiled component, or an error with a path relative to the item root
      */
     public static @NotNull BlueprintResponse<CompiledComponent> compile(
@@ -64,9 +68,15 @@ public final class CommonFieldsParser {
         }
         final String rawName = nameResponse.value();
         final boolean hasName = !rawName.isBlank();
-        final @Nullable Component staticName = hasName && !BlueprintContext.hasPlaceholders(rawName)
-                ? withoutDefaultItalics(ConfigNodes.resolveText(rawName, BlueprintContext.empty(), textSerializer))
-                : null;
+        final @Nullable PreparedText preparedName = hasName ? prepareText(rawName, textSerializer) : null;
+
+        final BlueprintResponse<String> itemNameResponse = ConfigNodes.stringField(node, "item-name", "");
+        if (!itemNameResponse.isSuccess()) {
+            return itemNameResponse.propagate("");
+        }
+        final String rawItemName = itemNameResponse.value();
+        final boolean hasItemName = !rawItemName.isBlank();
+        final @Nullable PreparedText preparedItemName = hasItemName ? prepareText(rawItemName, textSerializer) : null;
 
         final BlueprintResponse<List<String>> loreResponse = readLore(node);
         if (!loreResponse.isSuccess()) {
@@ -74,24 +84,14 @@ public final class CommonFieldsParser {
         }
         final List<String> rawLore = loreResponse.value();
         final boolean hasLore = !rawLore.isEmpty();
-        final @Nullable Component[] staticLore;
-        final @Nullable String[] dynamicLore;
+        final PreparedText[] preparedLore;
         if (hasLore) {
-            staticLore = new Component[rawLore.size()];
-            dynamicLore = new String[rawLore.size()];
+            preparedLore = new PreparedText[rawLore.size()];
             for (int index = 0; index < rawLore.size(); index++) {
-                final String line = rawLore.get(index);
-                if (BlueprintContext.hasPlaceholders(line)) {
-                    dynamicLore[index] = line;
-                } else {
-                    staticLore[index] = withoutDefaultItalics(
-                            ConfigNodes.resolveText(line, BlueprintContext.empty(), textSerializer)
-                    );
-                }
+                preparedLore[index] = prepareText(rawLore.get(index), textSerializer);
             }
         } else {
-            staticLore = null;
-            dynamicLore = null;
+            preparedLore = null;
         }
 
         Integer customModelData = null;
@@ -103,11 +103,12 @@ public final class CommonFieldsParser {
             customModelData = customModelDataResponse.value();
         }
 
+        final boolean hasGlowField = !ConfigNodes.isAbsent(node.node("glow"));
         final BlueprintResponse<Boolean> glowResponse = ConfigNodes.booleanField(node, "glow", false);
         if (!glowResponse.isSuccess()) {
             return glowResponse.propagate("");
         }
-        final boolean glow = glowResponse.value();
+        final @Nullable Boolean glowOverride = hasGlowField ? glowResponse.value() : null;
 
         final boolean hasUnbreakableField = !ConfigNodes.isAbsent(node.node("unbreakable"));
         final BlueprintResponse<Boolean> unbreakableResponse = ConfigNodes.booleanField(node, "unbreakable", false);
@@ -124,12 +125,97 @@ public final class CommonFieldsParser {
         final boolean hasHideFlags = !hideFlags.isEmpty();
         final ItemFlag[] hideFlagsArray = hasHideFlags ? hideFlags.toArray(new ItemFlag[0]) : null;
 
+        final boolean hasHideTooltipField = !ConfigNodes.isAbsent(node.node("hide-tooltip"));
+        final BlueprintResponse<Boolean> hideTooltipResponse = ConfigNodes.booleanField(node, "hide-tooltip", false);
+        if (!hideTooltipResponse.isSuccess()) {
+            return hideTooltipResponse.propagate("");
+        }
+        final boolean hideTooltip = hideTooltipResponse.value();
+
+        final boolean hasFireResistantField = !ConfigNodes.isAbsent(node.node("fire-resistant"));
+        final BlueprintResponse<Boolean> fireResistantResponse = ConfigNodes.booleanField(node, "fire-resistant", false);
+        if (!fireResistantResponse.isSuccess()) {
+            return fireResistantResponse.propagate("");
+        }
+        final boolean fireResistant = fireResistantResponse.value();
+
+        Integer maxStackSize = null;
+        if (!ConfigNodes.isAbsent(node.node("max-stack-size"))) {
+            final BlueprintResponse<Integer> maxStackSizeResponse = ConfigNodes.intField(node, "max-stack-size", 1);
+            if (!maxStackSizeResponse.isSuccess()) {
+                return maxStackSizeResponse.propagate("");
+            }
+            maxStackSize = maxStackSizeResponse.value();
+            if (maxStackSize < 1 || maxStackSize > 99) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "max-stack-size",
+                        "Field 'max-stack-size' must be between 1 and 99 (got " + maxStackSize + ")."
+                );
+            }
+        }
+
+        ItemRarity rarity = null;
+        if (!ConfigNodes.isAbsent(node.node("rarity"))) {
+            final BlueprintResponse<String> rarityResponse = ConfigNodes.stringField(node, "rarity", "");
+            if (!rarityResponse.isSuccess()) {
+                return rarityResponse.propagate("");
+            }
+            rarity = ConfigNodes.kebabToEnum(rarityResponse.value(), ItemRarity.class);
+            if (rarity == null) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "rarity",
+                        "Unknown item rarity '" + rarityResponse.value() + "'."
+                );
+            }
+        }
+
+        Integer damage = null;
+        if (!ConfigNodes.isAbsent(node.node("damage"))) {
+            final BlueprintResponse<Integer> damageResponse = ConfigNodes.intField(node, "damage", 0);
+            if (!damageResponse.isSuccess()) {
+                return damageResponse.propagate("");
+            }
+            damage = damageResponse.value();
+            if (damage < 0) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "damage",
+                        "Field 'damage' must be 0 or greater (got " + damage + ")."
+                );
+            }
+        }
+
+        Integer maxDamage = null;
+        if (!ConfigNodes.isAbsent(node.node("max-damage"))) {
+            final BlueprintResponse<Integer> maxDamageResponse = ConfigNodes.intField(node, "max-damage", 1);
+            if (!maxDamageResponse.isSuccess()) {
+                return maxDamageResponse.propagate("");
+            }
+            maxDamage = maxDamageResponse.value();
+            if (maxDamage < 1) {
+                return BlueprintResponse.error(
+                        BlueprintResult.INVALID_VALUE,
+                        "max-damage",
+                        "Field 'max-damage' must be 1 or greater (got " + maxDamage + ")."
+                );
+            }
+        }
+
         final boolean hasMetaFields = hasName
+                || hasItemName
                 || hasLore
                 || customModelData != null
-                || glow
+                || glowOverride != null
                 || hasUnbreakableField
-                || hasHideFlags;
+                || hasHideFlags
+                || hasHideTooltipField
+                || hasFireResistantField
+                || maxStackSize != null
+                || rarity != null
+                || damage != null
+                || maxDamage != null;
 
         if (!hasMetaFields) {
             if (!setsAmount) {
@@ -139,6 +225,10 @@ public final class CommonFieldsParser {
         }
 
         final Integer finalCustomModelData = customModelData;
+        final Integer finalMaxStackSize = maxStackSize;
+        final ItemRarity finalRarity = rarity;
+        final Integer finalDamage = damage;
+        final Integer finalMaxDamage = maxDamage;
         return BlueprintResponse.success(new CompiledMetaComponent() {
             @Override
             public boolean applyMeta(
@@ -150,41 +240,86 @@ public final class CommonFieldsParser {
                     itemStack.setAmount(amount);
                 }
 
-                if (hasName) {
-                    meta.displayName(staticName != null
-                            ? staticName
-                            : withoutDefaultItalics(ConfigNodes.resolveText(rawName, context, textSerializer)));
+                boolean changed = false;
+                if (hasName && preparedName != null) {
+                    meta.displayName(preparedName.resolve(context, textSerializer));
+                    changed = true;
                 }
 
-                if (hasLore) {
-                    final List<Component> lines = new ArrayList<>(rawLore.size());
-                    for (int index = 0; index < staticLore.length; index++) {
-                        final Component staticLine = staticLore[index];
-                        lines.add(staticLine != null
-                                ? staticLine
-                                : withoutDefaultItalics(ConfigNodes.resolveText(dynamicLore[index], context, textSerializer)));
+                if (hasItemName && preparedItemName != null) {
+                    meta.itemName(preparedItemName.resolve(context, textSerializer));
+                    changed = true;
+                }
+
+                if (hasLore && preparedLore != null) {
+                    final List<Component> lines = new ArrayList<>(preparedLore.length);
+                    for (final PreparedText line : preparedLore) {
+                        lines.add(line.resolve(context, textSerializer));
                     }
                     meta.lore(lines);
+                    changed = true;
                 }
 
                 if (finalCustomModelData != null) {
                     meta.setCustomModelData(finalCustomModelData);
+                    changed = true;
                 }
 
                 if (hasUnbreakableField) {
                     meta.setUnbreakable(unbreakable);
+                    changed = true;
                 }
 
                 if (hasHideFlags) {
                     meta.addItemFlags(hideFlagsArray);
+                    changed = true;
                 }
 
-                if (glow) {
-                    meta.setEnchantmentGlintOverride(true);
+                if (glowOverride != null) {
+                    meta.setEnchantmentGlintOverride(glowOverride);
+                    changed = true;
                 }
-                return true;
+
+                if (hasHideTooltipField) {
+                    meta.setHideTooltip(hideTooltip);
+                    changed = true;
+                }
+
+                if (hasFireResistantField) {
+                    meta.setFireResistant(fireResistant);
+                    changed = true;
+                }
+
+                if (finalMaxStackSize != null) {
+                    meta.setMaxStackSize(finalMaxStackSize);
+                    changed = true;
+                }
+
+                if (finalRarity != null) {
+                    meta.setRarity(finalRarity);
+                    changed = true;
+                }
+
+                if ((finalDamage != null || finalMaxDamage != null) && meta instanceof final Damageable damageable) {
+                    if (finalDamage != null) {
+                        damageable.setDamage(finalDamage);
+                    }
+                    if (finalMaxDamage != null) {
+                        damageable.setMaxDamage(finalMaxDamage);
+                    }
+                    changed = true;
+                }
+
+                return changed;
             }
         });
+    }
+
+    private static @NotNull PreparedText prepareText(final @NotNull String raw, final @NotNull TextSerializer textSerializer) {
+        if (BlueprintContext.hasPlaceholders(raw)) {
+            return new PreparedText(null, raw);
+        }
+        return new PreparedText(withoutDefaultItalics(ConfigNodes.resolveText(raw, BlueprintContext.empty(), textSerializer)), null);
     }
 
     private static @NotNull BlueprintResponse<List<String>> readLore(final @NotNull ConfigurationNode node) {
@@ -268,4 +403,20 @@ public final class CommonFieldsParser {
         return component.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
+    private record PreparedText(
+            @Nullable Component staticComponent,
+            @Nullable String dynamicRaw
+    ) {
+
+        @NotNull Component resolve(final @NotNull BlueprintContext context, final @NotNull TextSerializer textSerializer) {
+            if (this.staticComponent != null) {
+                return this.staticComponent;
+            }
+            return withoutDefaultItalics(ConfigNodes.resolveText(
+                    this.dynamicRaw != null ? this.dynamicRaw : "",
+                    context,
+                    textSerializer
+            ));
+        }
+    }
 }
